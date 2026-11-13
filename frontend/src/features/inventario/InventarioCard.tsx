@@ -1,0 +1,105 @@
+import { Package, Scissors } from 'lucide-react'
+import { BadgeEscuela, IconoPrenda } from '../../components/ui'
+import { POCAS_PIEZAS, TALLAS, escuelaDe, precioDe } from '../../domain/catalogo'
+import { apartadas, enTallerPara, piezasTotales } from '../../domain/inventario'
+import { ajustarExistencia } from '../../domain/operaciones'
+import type { ItemInventario, Talla } from '../../domain/tipos'
+import { useDatos } from '../../store/contextos'
+import { mxn } from '../../utils/formato'
+
+export function InventarioCard({ item: it, soloPocas }: { item: ItemInventario; soloPocas: boolean }) {
+  const { datos, actualizar } = useDatos()
+  const tallas = soloPocas ? TALLAS.filter((t) => it.stock[t] <= POCAS_PIEZAS) : TALLAS
+  const conApartadas = TALLAS.map((t) => [t, apartadas(datos, it.escuela, it.prenda, t)] as const).filter(([, n]) => n > 0)
+  const conTaller = TALLAS.map((t) => [t, enTallerPara(datos, it.escuela, it.prenda, t)] as const).filter(([, n]) => n > 0)
+  const lista = (arr: readonly (readonly [Talla, number])[]) => arr.map(([t, n]) => `T${t} ×${n}`).join(', ')
+
+  return (
+    <article className="fade-in rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="flex items-start gap-3">
+        <div className="grid size-12 shrink-0 place-items-center rounded-xl bg-navy-50 text-navy-700">
+          <IconoPrenda prenda={it.prenda} className="size-6" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <h3 className="leading-snug font-bold text-slate-900">{it.prenda}</h3>
+          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+            <BadgeEscuela escuela={escuelaDe(it.escuela)} />
+            <span className="text-sm font-semibold text-slate-500">
+              {mxn(precioDe(it, TALLAS[0]))} – {mxn(precioDe(it, TALLAS[TALLAS.length - 1]))}
+            </span>
+          </div>
+        </div>
+        <div className="shrink-0 text-right">
+          <p className="text-2xl leading-none font-extrabold text-slate-900">{piezasTotales(it)}</p>
+          <p className="text-xs text-slate-500">piezas</p>
+        </div>
+      </div>
+
+      <div className="mt-3 grid grid-cols-3 gap-2">
+        {tallas.map((t) => (
+          <CuadroTalla key={t} item={it} talla={t} onAjustar={(delta) => actualizar((d) => ajustarExistencia(d, it.id, t, delta))} />
+        ))}
+      </div>
+
+      {(conApartadas.length > 0 || conTaller.length > 0) && (
+        <div className="mt-3 space-y-1.5 text-xs">
+          {conApartadas.length > 0 && (
+            <p className="flex items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-2 text-amber-900">
+              <Package className="size-4 shrink-0 text-amber-600" />
+              <span>
+                <b>Apartadas para pedidos:</b> {lista(conApartadas)}
+              </span>
+            </p>
+          )}
+          {conTaller.length > 0 && (
+            <p className="flex items-start gap-1.5 rounded-lg bg-purple-50 px-2.5 py-2 text-purple-900">
+              <Scissors className="size-4 shrink-0 text-purple-600" />
+              <span>
+                <b>En taller para pedidos:</b> {lista(conTaller)}
+              </span>
+            </p>
+          )}
+        </div>
+      )}
+    </article>
+  )
+}
+
+function CuadroTalla({ item, talla, onAjustar }: { item: ItemInventario; talla: Talla; onAjustar(delta: number): void }) {
+  const n = item.stock[talla]
+  const cero = n === 0
+  const pocas = n <= POCAS_PIEZAS
+  const caja = cero ? 'border-red-300 bg-red-50' : pocas ? 'border-orange-300 bg-orange-50' : 'border-slate-200 bg-slate-50'
+  const color = cero ? 'text-red-600' : pocas ? 'text-orange-600' : 'text-slate-900'
+  const etiqueta = cero ? 'text-red-600' : pocas ? 'text-orange-600' : 'text-slate-400'
+
+  return (
+    <div className={`rounded-xl border-2 p-2 text-center ${caja}`}>
+      <p className="text-[11px] font-bold tracking-wide text-slate-500 uppercase">Talla {talla}</p>
+      <p className="text-[11px] font-bold text-navy-600">{mxn(precioDe(item, talla))}</p>
+      <p className={`text-3xl leading-tight font-extrabold ${color}`}>{n}</p>
+      <p className={`text-[10px] leading-4 font-extrabold tracking-wide uppercase ${etiqueta}`}>
+        {cero ? 'Agotado' : pocas ? 'Pocas piezas' : 'piezas'}
+      </p>
+      <div className="mt-1.5 grid grid-cols-2 gap-1">
+        <button
+          type="button"
+          onClick={() => onAjustar(-1)}
+          disabled={cero}
+          aria-label={`Quitar una pieza talla ${talla}`}
+          className="h-10 rounded-lg border border-slate-300 bg-white text-2xl leading-none font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-30"
+        >
+          −
+        </button>
+        <button
+          type="button"
+          onClick={() => onAjustar(1)}
+          aria-label={`Agregar una pieza talla ${talla}`}
+          className="h-10 rounded-lg bg-navy-700 text-2xl leading-none font-bold text-white hover:bg-navy-800"
+        >
+          +
+        </button>
+      </div>
+    </div>
+  )
+}

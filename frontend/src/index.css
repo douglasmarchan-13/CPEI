@@ -1,0 +1,143 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  /* Azul marino institucional */
+  --color-navy-50: #eef3fa;
+  --color-navy-100: #d9e3f2;
+  --color-navy-200: #b3c7e3;
+  --color-navy-300: #8aa6d0;
+  --color-navy-500: #2c5282;
+  --color-navy-600: #1e3a6e;
+  --color-navy-700: #172f5a;
+  --color-navy-800: #12264a;
+  --color-navy-900: #0d1b36;
+
+  /* WhatsApp */
+  --color-whatsapp: #1fa855;
+  --color-whatsapp-dark: #178a45;
+  --color-whatsapp-burbuja: #d9fdd3;
+  --color-whatsapp-fondo: #efe7dd;
+}
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-slate-50 font-sans text-slate-800 antialiased;
+    font-variant-numeric: tabular-nums;
+  }
+  button:not(:disabled),
+  [role='button'] {
+    cursor: pointer;
+  }
+  input[type='number']::-webkit-inner-spin-button,
+  input[type='number']::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+/* Borde dentado inferior del ticket */
+.zigzag {
+  height: 10px;
+  background:
+    linear-gradient(135deg, #fff 50%, transparent 50%) 0 0 / 16px 16px repeat-x,
+    linear-gradient(225deg, #fff 50%, transparent 50%) 0 0 / 16px 16px repeat-x;
+  filter: drop-shadow(0 1px 0 #e2e8f0);
+}
+
+/* Animaciones */
+@keyframes aparecer {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes subir {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes desvanecer {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes zoom {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes rebote {
+  40% {
+    transform: scale(1.18);
+  }
+}
+
+.fade-in {
+  animation: aparecer 0.25s ease both;
+}
+.overlay-in {
+  animation: desvanecer 0.2s ease both;
+}
+.hoja-in {
+  animation: subir 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@media (min-width: 768px) {
+  .hoja-in {
+    animation: zoom 0.2s ease both;
+  }
+}
+.pop {
+  animation: rebote 0.35s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fade-in,
+  .overlay-in,
+  .hoja-in,
+  .pop {
+    animation: none;
+  }
+}
+
+/* Al imprimir solo sale el ticket */
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+  #ticket,
+  #ticket * {
+    visibility: visible !important;
+  }
+  #ticket {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+  }
+}

@@ -1,0 +1,5 @@
+# Finales de línea consistentes entre Windows, Mac y Linux
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary

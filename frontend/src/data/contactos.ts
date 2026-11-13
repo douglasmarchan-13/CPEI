@@ -1,0 +1,68 @@
+import type { ContactoProveedor } from '../domain/tipos'
+
+/** Datos de contacto y pago de los proveedores (ficticios, para la demostración) */
+export const CONTACTOS_PROVEEDORES: Record<string, ContactoProveedor> = {
+  'Tejidos Finos de Moroleón': {
+    contacto: 'Ing. Raúl Guzmán',
+    tel: '4454571208',
+    ciudad: 'Moroleón, Gto.',
+    rfc: 'TFM120815KP3',
+    banco: 'BBVA',
+    clabe: '012225001145678931',
+    credito: '30 días',
+  },
+  'Textiles La Estrella': {
+    contacto: 'Sra. Leticia Arce',
+    tel: '3336142290',
+    ciudad: 'Guadalajara, Jal.',
+    rfc: 'TLE980301AB7',
+    banco: 'Banorte',
+    clabe: '072320007745128869',
+    credito: '15 días',
+  },
+  'Maquiladora Hermanos Ramírez': {
+    contacto: 'Héctor Ramírez',
+    tel: '4423106677',
+    ciudad: 'Querétaro, Qro.',
+    rfc: 'MHR150622QW1',
+    banco: 'Santander',
+    clabe: '014680655012347781',
+    credito: '30 días',
+  },
+  'Bordados El Escudo': {
+    contacto: 'Daniela Ortega',
+    tel: '4421907734',
+    ciudad: 'Querétaro, Qro.',
+    rfc: 'BEE170910LM5',
+    banco: 'BanCoppel',
+    clabe: '137680100234567899',
+    credito: '15 días',
+  },
+  'Distribuidora Textil del Centro': {
+    contacto: 'Lic. Fernando Peña',
+    tel: '5557021145',
+    ciudad: 'CDMX',
+    rfc: 'DTC090214RT8',
+    banco: 'Banamex',
+    clabe: '002180701234567894',
+    credito: '30 días',
+  },
+  'Avíos y Botones del Bajío': {
+    contacto: 'Martha Salinas',
+    tel: '4777158830',
+    ciudad: 'León, Gto.',
+    rfc: 'ABB110505HG2',
+    banco: 'BBVA',
+    clabe: '012225009988776652',
+    credito: '30 días',
+  },
+  'Confecciones Lupita': {
+    contacto: 'Guadalupe Torres',
+    tel: '4421650098',
+    ciudad: 'Querétaro, Qro.',
+    rfc: 'TOGG800412JK9',
+    banco: 'Banorte',
+    clabe: '072680004455667781',
+    credito: '15 días',
+  },
+}
