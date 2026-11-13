@@ -1,4 +1,4 @@
-import { Boxes, ReceiptText, RotateCcw, Shirt, Truck, Users, type LucideIcon } from 'lucide-react'
+import { Boxes, ReceiptText, RotateCcw, Shirt, ShoppingCart, Truck, Users, type LucideIcon } from 'lucide-react'
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { TIENDA } from '../domain/catalogo'
 import { tallasConPocas } from '../domain/inventario'
@@ -30,7 +30,7 @@ function Aviso({ s, className = '' }: { s: Seccion; className?: string }) {
 
 /**
  * Estructura de la app:
- * - Celular (< 768 px): encabezado azul arriba y 4 pestañas abajo.
+ * - Celular (< 768 px): encabezado azul arriba y 5 pestañas abajo.
  * - Tablet (≥ 768 px): barra lateral angosta con iconos.
  * - PC (≥ 1024 px): menú lateral completo.
  */
@@ -68,6 +68,7 @@ export function Layout() {
       aviso: datos.inventario.reduce((s, it) => s + tallasConPocas(it).length, 0),
       colorAviso: 'bg-orange-500',
     },
+    { ruta: '/compras', etiqueta: 'Compras', titulo: 'Compras de mercancía', icono: ShoppingCart },
   ]
   const actual = secciones.find((s) => pathname.startsWith(s.ruta)) ?? secciones[0]
 
@@ -152,7 +153,7 @@ export function Layout() {
 
       {/* ===== Pestañas inferiores (celular) ===== */}
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white shadow-[0_-4px_20px_rgba(15,23,42,.06)] md:hidden">
-        <div className="grid grid-cols-4 px-1 pt-1.5 pb-[max(env(safe-area-inset-bottom),8px)]">
+        <div className="grid grid-cols-5 px-1 pt-1.5 pb-[max(env(safe-area-inset-bottom),8px)]">
           {secciones.map((s) => (
             <NavLink
               key={s.ruta}
@@ -163,7 +164,7 @@ export function Layout() {
             >
               {({ isActive }) => (
                 <>
-                  <span className={`grid h-8 w-14 place-items-center rounded-full ${isActive ? 'bg-navy-100' : ''}`}>
+                  <span className={`grid h-8 w-12 place-items-center rounded-full ${isActive ? 'bg-navy-100' : ''}`}>
                     <s.icono className="size-6" />
                   </span>
                   <span className="text-[11px] leading-none font-semibold">{s.etiqueta}</span>

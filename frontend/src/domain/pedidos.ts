@@ -7,6 +7,16 @@ export const totalPedido = (p: Pedido) => r2(p.items.reduce((s, i) => s + i.cant
 export const abonadoPedido = (p: Pedido) => r2(p.abonos.reduce((s, a) => s + a.monto, 0))
 export const saldoPedido = (p: Pedido) => r2(totalPedido(p) - abonadoPedido(p))
 export const estaPagado = (p: Pedido) => saldoPedido(p) <= 0
+/** Valor (a precio de venta) de las prendas que el cliente ya se llevó */
+export const valorEntregado = (p: Pedido) => r2(p.items.reduce((s, i) => s + i.entregadas * i.precioUnitario, 0))
+/**
+ * Cuánto excede la mercancía entregada (lo ya entregado + lo que se entrega ahora)
+ * a lo que el cliente ha abonado. 0 si no lo excede.
+ */
+export const excesoSobreAbonado = (p: Pedido, cantidades: readonly number[]) => {
+  const ahora = p.items.reduce((s, i, k) => s + (cantidades[k] ?? 0) * i.precioUnitario, 0)
+  return Math.max(0, r2(valorEntregado(p) + ahora - abonadoPedido(p)))
+}
 
 export type EstadoPago = 'pagado' | 'abonando' | 'sin-abono'
 export function estadoPago(p: Pedido): EstadoPago {

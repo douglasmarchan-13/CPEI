@@ -1,14 +1,22 @@
-import { Package, Scissors } from 'lucide-react'
+import { History, Package, PackagePlus, Scissors, SlidersHorizontal } from 'lucide-react'
 import { BadgeEscuela, IconoPrenda } from '../../components/ui'
 import { POCAS_PIEZAS, TALLAS, escuelaDe, precioDe } from '../../domain/catalogo'
 import { apartadas, enTallerPara, piezasTotales } from '../../domain/inventario'
-import { ajustarExistencia } from '../../domain/operaciones'
 import type { ItemInventario, Talla } from '../../domain/tipos'
 import { useDatos } from '../../store/contextos'
 import { mxn } from '../../utils/formato'
+import type { ModoInventario } from './MovimientoHojas'
 
-export function InventarioCard({ item: it, soloPocas }: { item: ItemInventario; soloPocas: boolean }) {
-  const { datos, actualizar } = useDatos()
+export function InventarioCard({
+  item: it,
+  soloPocas,
+  onAbrir,
+}: {
+  item: ItemInventario
+  soloPocas: boolean
+  onAbrir(modo: ModoInventario | 'compra'): void
+}) {
+  const { datos } = useDatos()
   const tallas = soloPocas ? TALLAS.filter((t) => it.stock[t] <= POCAS_PIEZAS) : TALLAS
   const conApartadas = TALLAS.map((t) => [t, apartadas(datos, it.escuela, it.prenda, t)] as const).filter(([, n]) => n > 0)
   const conTaller = TALLAS.map((t) => [t, enTallerPara(datos, it.escuela, it.prenda, t)] as const).filter(([, n]) => n > 0)
@@ -37,7 +45,7 @@ export function InventarioCard({ item: it, soloPocas }: { item: ItemInventario; 
 
       <div className="mt-3 grid grid-cols-3 gap-2">
         {tallas.map((t) => (
-          <CuadroTalla key={t} item={it} talla={t} onAjustar={(delta) => actualizar((d) => ajustarExistencia(d, it.id, t, delta))} />
+          <CuadroTalla key={t} item={it} talla={t} />
         ))}
       </div>
 
@@ -61,11 +69,39 @@ export function InventarioCard({ item: it, soloPocas }: { item: ItemInventario; 
           )}
         </div>
       )}
+
+      <div className="mt-3 grid grid-cols-3 gap-2">
+        <button
+          type="button"
+          onClick={() => onAbrir('compra')}
+          title="Registrar compra de esta prenda"
+          className="flex h-11 items-center justify-center gap-1.5 rounded-xl bg-navy-700 text-sm font-bold text-white hover:bg-navy-800"
+        >
+          <PackagePlus className="size-4" />
+          Compra
+        </button>
+        <button
+          type="button"
+          onClick={() => onAbrir('ajuste')}
+          className="flex h-11 items-center justify-center gap-1.5 rounded-xl border-2 border-slate-200 text-sm font-bold text-slate-700 hover:bg-slate-50"
+        >
+          <SlidersHorizontal className="size-4" />
+          Ajuste
+        </button>
+        <button
+          type="button"
+          onClick={() => onAbrir('kardex')}
+          className="flex h-11 items-center justify-center gap-1.5 rounded-xl border-2 border-slate-200 text-sm font-bold text-slate-700 hover:bg-slate-50"
+        >
+          <History className="size-4" />
+          Movimientos
+        </button>
+      </div>
     </article>
   )
 }
 
-function CuadroTalla({ item, talla, onAjustar }: { item: ItemInventario; talla: Talla; onAjustar(delta: number): void }) {
+function CuadroTalla({ item, talla }: { item: ItemInventario; talla: Talla }) {
   const n = item.stock[talla]
   const cero = n === 0
   const pocas = n <= POCAS_PIEZAS
@@ -81,25 +117,6 @@ function CuadroTalla({ item, talla, onAjustar }: { item: ItemInventario; talla: 
       <p className={`text-[10px] leading-4 font-extrabold tracking-wide uppercase ${etiqueta}`}>
         {cero ? 'Agotado' : pocas ? 'Pocas piezas' : 'piezas'}
       </p>
-      <div className="mt-1.5 grid grid-cols-2 gap-1">
-        <button
-          type="button"
-          onClick={() => onAjustar(-1)}
-          disabled={cero}
-          aria-label={`Quitar una pieza talla ${talla}`}
-          className="h-10 rounded-lg border border-slate-300 bg-white text-2xl leading-none font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-30"
-        >
-          −
-        </button>
-        <button
-          type="button"
-          onClick={() => onAjustar(1)}
-          aria-label={`Agregar una pieza talla ${talla}`}
-          className="h-10 rounded-lg bg-navy-700 text-2xl leading-none font-bold text-white hover:bg-navy-800"
-        >
-          +
-        </button>
-      </div>
     </div>
   )
 }

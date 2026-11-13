@@ -4,20 +4,25 @@
  * Cuando exista backend, estas mismas reglas se pueden mover al servidor.
  */
 import { r2 } from '../utils/formato'
-import { precioDe } from './catalogo'
+import { TALLAS, precioDe } from './catalogo'
 import { apartadas, itemInventarioDe } from './inventario'
 import { listasParaEntregar, piezasEnTaller, piezasListas, saldoPedido } from './pedidos'
 import type {
+  Compra,
   ContactoProveedor,
   CuentaPorPagar,
   Datos,
   Entrega,
   EscuelaId,
+  FormaPagoCompra,
+  ItemInventario,
   ItemPedido,
   MetodoPago,
   Pedido,
+  RenglonCompra,
   Talla,
   TipoCompra,
+  TipoMovimiento,
 } from './tipos'
 
 function buscarPedido(d: Datos, id: string): Pedido {
@@ -56,8 +61,7 @@ export function entregar(
     const n = Math.min(cantidades[indice] ?? 0, piezasListas(it))
     if (n <= 0) return
     const inv = itemInventarioDe(d, p.escuela, it.prenda)
-    const descontadas = inv ? Math.min(n, inv.stock[it.talla]) : 0
-    if (inv) inv.stock[it.talla] -= descontadas
+    const descontadas = inv ? -moverInventario(d, inv, it.talla, 'salida', -n, `Entrega a ${p.alumno}`, ahora, p.id) : 0
     if (descontadas < n) faltantes.push(`${it.prenda} T${it.talla}`)
     it.entregadas += n
     entrega.items.push({ indice, prenda: it.prenda, talla: it.talla, cantidad: n, descontadas })
@@ -69,7 +73,7 @@ export function entregar(
 }
 
 /** Revierte una entrega: las piezas regresan al inventario y al pedido */
-export function deshacerEntrega(d: Datos, pedidoId: string, entregaId: string): void {
+export function deshacerEntrega(d: Datos, pedidoId: string, entregaId: string, ahora: Date = new Date()): void {
   const p = buscarPedido(d, pedidoId)
   const k = p.entregas.findIndex((e) => e.id === entregaId)
   if (k < 0) return
@@ -77,20 +81,20 @@ export function deshacerEntrega(d: Datos, pedidoId: string, entregaId: string): 
     const it = p.items[x.indice]
     it.entregadas = Math.max(0, it.entregadas - x.cantidad)
     const inv = itemInventarioDe(d, p.escuela, it.prenda)
-    if (inv) inv.stock[it.talla] += x.descontadas
+    if (inv) moverInventario(d, inv, it.talla, 'devolucion', x.descontadas, `Entrega deshecha · ${p.alumno}`, ahora, p.id)
   }
   p.entregas.splice(k, 1)
 }
 
 /** Llegaron piezas del taller: entran al inventario y quedan apartadas para el pedido */
-export function recibirDelTaller(d: Datos, pedidoId: string, indice: number, n: number): number {
+export function recibirDelTaller(d: Datos, pedidoId: string, indice: number, n: number, ahora: Date = new Date()): number {
   const p = buscarPedido(d, pedidoId)
   const it = p.items[indice]
   const recibidas = Math.min(n, piezasEnTaller(it))
   if (recibidas <= 0) return 0
   it.enTaller = piezasEnTaller(it) - recibidas
   const inv = itemInventarioDe(d, p.escuela, it.prenda)
-  if (inv) inv.stock[it.talla] += recibidas
+  if (inv) moverInventario(d, inv, it.talla, 'entrada', recibidas, `Llegó del taller · ${p.alumno}`, ahora, p.id)
   return recibidas
 }
 
@@ -270,7 +274,195 @@ export function agregarCuenta(d: Datos, n: NuevaCuenta, ahora: Date = new Date()
    INVENTARIO
    ========================================================= */
 
-export function ajustarExistencia(d: Datos, itemId: string, talla: Talla, delta: number): void {
+/*
+ * Regla: la existencia SOLO cambia por estas vías, y cada cambio queda en el kárdex:
+ *   + entrada  (compra a proveedor / llegada del taller)
+ *   ± ajuste   (conteo físico, merma, daño… siempre con motivo)
+ *   − salida   (entrega de prendas de un pedido)
+ *   + devolución (se deshizo una entrega)
+ */
+
+/**
+ * Aplica un cambio de existencia y lo registra. Nunca deja la existencia en negativo.
+ * Devuelve cuántas piezas se movieron realmente (con signo).
+ */
+function moverInventario(
+  d: Datos,
+  item: ItemInventario,
+  talla: Talla,
+  tipo: TipoMovimiento,
+  cantidad: number,
+  motivo: string,
+  ahora: Date,
+  referencia?: string,
+): number {
+  const antes = item.stock[talla]
+  const despues = Math.max(0, antes + Math.trunc(cantidad))
+  const real = despues - antes
+  if (real === 0) return 0
+  item.stock[talla] = despues
+  d.movimientos.push({
+    id: `M-${ahora.getTime()}-${d.movimientos.length}`,
+    fecha: ahora.toISOString(),
+    itemId: item.id,
+    talla,
+    tipo,
+    cantidad: real,
+    existencia: despues,
+    motivo,
+    ...(referencia ? { referencia } : {}),
+  })
+  return real
+}
+
+function buscarItem(d: Datos, itemId: string): ItemInventario {
   const it = d.inventario.find((x) => x.id === itemId)
-  if (it) it.stock[talla] = Math.max(0, it.stock[talla] + delta)
+  if (!it) throw new Error(`No existe la prenda ${itemId} en el inventario`)
+  return it
+}
+
+/* =========================================================
+   COMPRAS DE MERCANCÍA
+   ========================================================= */
+
+export interface LineaCompra {
+  itemId: string
+  talla: Talla
+  cantidad: number
+  costoUnitario: number
+}
+
+export interface NuevaCompra {
+  proveedor: string
+  factura: string
+  /** ISO */
+  fecha: string
+  lineas: LineaCompra[]
+  pago: FormaPagoCompra
+  /** ISO; solo a crédito */
+  vence?: string
+  notas?: string
+  info?: ContactoProveedor
+}
+
+/**
+ * Registra una compra: la mercancía entra al inventario (kárdex) y se crea
+ * la cuenta por pagar en Proveedores (ya pagada si fue de contado).
+ */
+export function registrarCompra(d: Datos, n: NuevaCompra, ahora: Date = new Date()): Compra {
+  const proveedor = n.proveedor.trim()
+  if (!proveedor) throw new Error('Indica el proveedor')
+  const lineas = n.lineas
+    .map((l) => ({ ...l, cantidad: Math.trunc(l.cantidad), costoUnitario: r2(l.costoUnitario) }))
+    .filter((l) => l.cantidad > 0)
+  if (!lineas.length) throw new Error('Agrega al menos una prenda con cantidad')
+  if (lineas.some((l) => l.costoUnitario <= 0)) throw new Error('Todas las prendas necesitan su costo')
+  if (n.pago === 'credito' && !n.vence) throw new Error('Indica la fecha límite de pago')
+
+  const numero = d.compras.reduce((m, c) => Math.max(m, Number.parseInt(c.id.slice(2), 10) || 0), 0) + 1
+  const id = `C-${String(numero).padStart(4, '0')}`
+  const factura = n.factura.trim() || 'S/N'
+
+  const renglones: RenglonCompra[] = lineas.map((l) => {
+    const item = buscarItem(d, l.itemId)
+    moverInventario(d, item, l.talla, 'entrada', l.cantidad, `Compra ${id} · ${proveedor}`, ahora, factura === 'S/N' ? id : factura)
+    item.costo = l.costoUnitario
+    return {
+      itemId: item.id,
+      escuela: item.escuela,
+      prenda: item.prenda,
+      talla: l.talla,
+      cantidad: l.cantidad,
+      costoUnitario: l.costoUnitario,
+    }
+  })
+  const total = r2(renglones.reduce((s, r) => s + r.cantidad * r.costoUnitario, 0))
+  const piezas = renglones.reduce((s, r) => s + r.cantidad, 0)
+  const prendas = [...new Set(renglones.map((r) => r.prenda))]
+
+  const cuenta = agregarCuenta(
+    d,
+    {
+      proveedor,
+      tipo: 'Prendas',
+      concepto: `Compra ${id}: ${piezas} piezas · ${prendas.join(', ')}`,
+      factura,
+      monto: total,
+      compra: n.fecha,
+      vence: n.pago === 'credito' && n.vence ? n.vence : n.fecha,
+      notas: n.notas,
+      info: n.info,
+    },
+    ahora,
+  )
+  if (n.pago === 'contado') marcarCuenta(d, cuenta.id, true, ahora)
+
+  const compra: Compra = {
+    id,
+    fecha: n.fecha,
+    proveedor,
+    factura,
+    renglones,
+    total,
+    pago: n.pago,
+    cuentaId: cuenta.id,
+    ...(n.notas?.trim() ? { notas: n.notas.trim() } : {}),
+  }
+  d.compras.push(compra)
+  return compra
+}
+
+/** Tallas que ya no tienen existencia suficiente para retirar una compra (se vendió parte) */
+export function faltantesParaCancelar(d: Datos, compraId: string): string[] {
+  const c = d.compras.find((x) => x.id === compraId)
+  if (!c) return []
+  const necesita = new Map<string, number>()
+  for (const r of c.renglones) necesita.set(`${r.itemId}|${r.talla}`, (necesita.get(`${r.itemId}|${r.talla}`) ?? 0) + r.cantidad)
+  return c.renglones
+    .filter((r, i, arr) => arr.findIndex((x) => x.itemId === r.itemId && x.talla === r.talla) === i)
+    .filter((r) => (d.inventario.find((x) => x.id === r.itemId)?.stock[r.talla] ?? 0) < (necesita.get(`${r.itemId}|${r.talla}`) ?? 0))
+    .map((r) => `${r.prenda} T${r.talla}`)
+}
+
+/**
+ * Cancela una compra capturada por error: retira la mercancía del inventario
+ * y elimina su cuenta por pagar. No se permite si parte de esa mercancía ya se entregó.
+ */
+export function cancelarCompra(d: Datos, compraId: string, motivo: string, ahora: Date = new Date()): void {
+  const c = d.compras.find((x) => x.id === compraId)
+  if (!c) throw new Error(`No existe la compra ${compraId}`)
+  if (c.cancelada) throw new Error('La compra ya estaba cancelada')
+  const faltan = faltantesParaCancelar(d, compraId)
+  if (faltan.length) throw new Error(`Ya no hay existencia suficiente de: ${faltan.join(', ')}`)
+  const texto = `Compra ${c.id} cancelada${motivo.trim() ? ` · ${motivo.trim()}` : ''}`
+  for (const r of c.renglones) moverInventario(d, buscarItem(d, r.itemId), r.talla, 'ajuste', -r.cantidad, texto, ahora, c.factura)
+  d.proveedores = d.proveedores.filter((x) => x.id !== c.cuentaId)
+  c.cancelada = ahora.toISOString()
+}
+
+export interface NuevoAjuste {
+  itemId: string
+  /** Existencia real contada por talla (solo las tallas que se ajustan) */
+  conteo: Partial<Record<Talla, number>>
+  motivo: string
+}
+
+/** Ajuste de inventario: deja cada talla con la existencia contada. Devuelve el cambio neto. */
+export function ajustarInventario(d: Datos, n: NuevoAjuste, ahora: Date = new Date()): number {
+  const item = buscarItem(d, n.itemId)
+  const motivo = n.motivo.trim()
+  if (!motivo) throw new Error('El ajuste necesita un motivo')
+  let cambios = 0
+  let neto = 0
+  for (const t of TALLAS) {
+    const contado = n.conteo[t]
+    if (contado === undefined || contado < 0) continue
+    const delta = Math.trunc(contado) - item.stock[t]
+    if (delta) {
+      neto += moverInventario(d, item, t, 'ajuste', delta, motivo, ahora)
+      cambios++
+    }
+  }
+  if (!cambios) throw new Error('No hay diferencias que ajustar')
+  return neto
 }

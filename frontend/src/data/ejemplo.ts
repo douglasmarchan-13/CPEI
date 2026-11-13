@@ -3,8 +3,8 @@
  * Las fechas se calculan a partir de hoy para que siempre haya cuentas
  * vencidas, por vencer y abonos recientes.
  */
-import { PRENDAS as P, precioDe } from '../domain/catalogo'
-import type { Abono, CuentaPorPagar, Datos, Entrega, EscuelaId, ItemInventario, Pedido, Talla } from '../domain/tipos'
+import { PRENDAS as P, TALLAS, precioDe } from '../domain/catalogo'
+import type { Abono, CuentaPorPagar, Datos, Entrega, EscuelaId, ItemInventario, MovimientoInventario, Pedido, Talla } from '../domain/tipos'
 import { inicioDelDia, r2 } from '../utils/formato'
 
 /** [prenda, talla, cantidad, entregadas?, enTaller?] */
@@ -345,5 +345,19 @@ export function crearDatosDeEjemplo(hoy: Date = new Date()): Datos {
     },
   ]
 
-  return { version: 1, nextFolio: 1212, pedidos, proveedores, inventario }
+  // Existencia de arranque registrada en el kárdex
+  const movimientos: MovimientoInventario[] = inventario.flatMap((it) =>
+    TALLAS.filter((t) => it.stock[t] > 0).map((t) => ({
+      id: `M-${it.id}-${t}`,
+      fecha: d(-45, 9),
+      itemId: it.id,
+      talla: t,
+      tipo: 'entrada' as const,
+      cantidad: it.stock[t],
+      existencia: it.stock[t],
+      motivo: 'Inventario inicial',
+    })),
+  )
+
+  return { version: 1, nextFolio: 1212, pedidos, proveedores, inventario, movimientos, compras: [] }
 }

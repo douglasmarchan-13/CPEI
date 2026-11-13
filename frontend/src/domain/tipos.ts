@@ -6,7 +6,8 @@
 export type Talla = 4 | 6 | 8 | 10 | 12 | 14
 export type EscuelaId = 'bj' | 'mh' | 'sj' | 'cv'
 export type MetodoPago = 'Efectivo' | 'Transferencia' | 'Tarjeta'
-export type TipoCompra = 'Telas' | 'Maquila' | 'Bordado' | 'Tejido' | 'Avíos'
+/** 'Prendas' = mercancía terminada; solo la genera el módulo de Compras */
+export type TipoCompra = 'Telas' | 'Maquila' | 'Bordado' | 'Tejido' | 'Avíos' | 'Prendas'
 
 export interface Escuela {
   id: EscuelaId
@@ -100,7 +101,34 @@ export interface ItemInventario {
   prenda: string
   /** Precio de la talla más chica; las demás se calculan con precioDe() */
   precio: number
+  /** Último costo de compra por pieza (se actualiza con cada compra) */
+  costo?: number
   stock: Record<Talla, number>
+}
+
+/**
+ * Por qué cambió la existencia:
+ * - entrada: compra a proveedor o llegada del taller (suma)
+ * - ajuste: corrección por conteo físico, merma, daño… (suma o resta, con motivo)
+ * - salida: prendas entregadas al cliente desde un pedido (resta)
+ * - devolucion: se deshizo una entrega y las prendas regresaron (suma)
+ */
+export type TipoMovimiento = 'entrada' | 'ajuste' | 'salida' | 'devolucion'
+
+/** Renglón del kárdex: cada cambio de existencia queda registrado */
+export interface MovimientoInventario {
+  id: string
+  fecha: string
+  itemId: string
+  talla: Talla
+  tipo: TipoMovimiento
+  /** Positivo si entra, negativo si sale */
+  cantidad: number
+  /** Existencia de esa talla después del movimiento */
+  existencia: number
+  motivo: string
+  /** Pedido, factura o folio relacionado */
+  referencia?: string
 }
 
 export interface Datos {
@@ -109,4 +137,35 @@ export interface Datos {
   pedidos: Pedido[]
   proveedores: CuentaPorPagar[]
   inventario: ItemInventario[]
+  movimientos: MovimientoInventario[]
+  compras: Compra[]
+}
+
+/* ---------- Compras de mercancía ---------- */
+
+export type FormaPagoCompra = 'contado' | 'credito'
+
+export interface RenglonCompra {
+  itemId: string
+  escuela: EscuelaId
+  prenda: string
+  talla: Talla
+  cantidad: number
+  costoUnitario: number
+}
+
+export interface Compra {
+  /** Folio interno: C-0001 */
+  id: string
+  fecha: string
+  proveedor: string
+  factura: string
+  renglones: RenglonCompra[]
+  total: number
+  pago: FormaPagoCompra
+  /** Cuenta por pagar generada en Proveedores */
+  cuentaId: string
+  notas?: string
+  /** Fecha en que se canceló (la mercancía se retiró del inventario) */
+  cancelada?: string
 }

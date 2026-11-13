@@ -8,6 +8,8 @@ export default defineConfig({
   server: {
     // Permite abrir la app desde el celular en la misma red Wi-Fi
     host: true,
+    // Puerto fijo (el 5173 por defecto estaba ocupado)
+    port: 5180,
   },
   test: {
     environment: 'node',

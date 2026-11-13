@@ -1,4 +1,16 @@
-import { Calendar, CircleCheck, Clock3, Layers, Package, Scissors, Shirt, Stamp, TriangleAlert, type LucideIcon } from 'lucide-react'
+import {
+  Calendar,
+  CircleCheck,
+  Clock3,
+  Layers,
+  Package,
+  Scissors,
+  Shirt,
+  ShoppingCart,
+  Stamp,
+  TriangleAlert,
+  type LucideIcon,
+} from 'lucide-react'
 import type { TonoCuenta } from '../../domain/proveedores'
 import type { TipoCompra } from '../../domain/tipos'
 
@@ -8,6 +20,7 @@ export const ICONO_TIPO: Record<TipoCompra, LucideIcon> = {
   Bordado: Stamp,
   Avíos: Package,
   Tejido: Shirt,
+  Prendas: ShoppingCart,
 }
 
 export const ESTILO_TONO: Record<TonoCuenta, { borde: string; chip: string; icono: LucideIcon }> = {

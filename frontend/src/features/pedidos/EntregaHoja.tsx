@@ -1,10 +1,20 @@
-import { Check, History, Info, ListChecks, PackageCheck, Scissors, Truck } from 'lucide-react'
+import { Check, History, Info, ListChecks, PackageCheck, Scissors, TriangleAlert, Truck } from 'lucide-react'
 import { useState } from 'react'
 import { Hoja } from '../../components/Hoja'
 import { escuelaDe } from '../../domain/catalogo'
 import { itemInventarioDe } from '../../domain/inventario'
 import { deshacerEntrega, entregar, recibirDelTaller } from '../../domain/operaciones'
-import { listasParaEntregar, pendientes, piezasEnTaller, piezasListas, porRetirar, porSurtir, saldoPedido } from '../../domain/pedidos'
+import {
+  abonadoPedido,
+  excesoSobreAbonado,
+  listasParaEntregar,
+  pendientes,
+  piezasEnTaller,
+  piezasListas,
+  porRetirar,
+  porSurtir,
+  saldoPedido,
+} from '../../domain/pedidos'
 import type { ItemPedido, Pedido } from '../../domain/tipos'
 import { useAviso, useDatos } from '../../store/contextos'
 import { fFecha, fHora, mxn2, plural } from '../../utils/formato'
@@ -29,12 +39,21 @@ function ContenidoEntrega({ pedido, onCerrar }: { pedido: Pedido; onCerrar(): vo
   const { avisar } = useAviso()
   const [cantidades, setCantidades] = useState<number[]>(() => pedido.items.map(() => 0))
 
+  const [confirmandoExceso, setConfirmandoExceso] = useState(false)
+
   const saldo = saldoPedido(pedido)
+  const abonado = abonadoPedido(pedido)
   const ahora = cantidades.reduce((a, b) => a + b, 0)
+  const exceso = ahora ? excesoSobreAbonado(pedido, cantidades) : 0
   const historial = [...pedido.entregas].reverse()
 
+  const cambiarCantidades = (nuevas: number[]) => {
+    setCantidades(nuevas)
+    setConfirmandoExceso(false)
+  }
+
   const cambiar = (k: number, delta: number) =>
-    setCantidades((cs) => cs.map((c, i) => (i === k ? Math.max(0, Math.min(piezasListas(pedido.items[k]), c + delta)) : c)))
+    cambiarCantidades(cantidades.map((c, i) => (i === k ? Math.max(0, Math.min(piezasListas(pedido.items[k]), c + delta)) : c)))
 
   const recibir = (k: number, n: number) => {
     const it = pedido.items[k]
@@ -43,6 +62,11 @@ function ContenidoEntrega({ pedido, onCerrar }: { pedido: Pedido; onCerrar(): vo
   }
 
   const confirmar = () => {
+    // Primera vez: si entrega más de lo abonado, pedimos confirmación explícita
+    if (exceso > 0 && !confirmandoExceso) {
+      setConfirmandoExceso(true)
+      return
+    }
     const r = actualizar((d) => {
       const res = entregar(d, pedido.id, cantidades, saldo > 0 ? 'Entrega parcial' : 'Entrega')
       const p = d.pedidos.find((x) => x.id === pedido.id)
@@ -94,7 +118,7 @@ function ContenidoEntrega({ pedido, onCerrar }: { pedido: Pedido; onCerrar(): vo
       {listasParaEntregar(pedido) > 0 && (
         <button
           type="button"
-          onClick={() => setCantidades(pedido.items.map(piezasListas))}
+          onClick={() => cambiarCantidades(pedido.items.map(piezasListas))}
           className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-slate-100 font-bold text-slate-700 hover:bg-slate-200"
         >
           <ListChecks className="size-5" />
@@ -122,22 +146,47 @@ function ContenidoEntrega({ pedido, onCerrar }: { pedido: Pedido; onCerrar(): vo
         </>
       )}
 
+      {exceso > 0 && (
+        <div
+          role="alert"
+          className={`mt-5 flex gap-2 rounded-xl border-2 p-3 text-sm ${
+            confirmandoExceso ? 'border-red-400 bg-red-50 text-red-900' : 'border-amber-300 bg-amber-50 text-amber-900'
+          }`}
+        >
+          <TriangleAlert className={`size-5 shrink-0 ${confirmandoExceso ? 'text-red-600' : 'text-amber-600'}`} />
+          <div>
+            <p className="font-bold">Estás entregando más de lo que el cliente ha pagado</p>
+            <p className="mt-1">
+              El cliente ha abonado <b>{mxn2(abonado)}</b>, pero con esta entrega se habrá llevado en total prendas por{' '}
+              <b>{mxn2(abonado + exceso)}</b>. Quedaría debiendo <b>{mxn2(exceso)}</b> en mercancía que ya no estaría en la tienda.
+            </p>
+            <p className="mt-1">
+              {confirmandoExceso
+                ? '¿Confirmas que deseas entregarlas de todos modos? Esta decisión queda bajo tu responsabilidad.'
+                : 'No es recomendable. Lo ideal es entregar solo prendas que ya estén cubiertas por sus abonos.'}
+            </p>
+          </div>
+        </div>
+      )}
+
       <div className="mt-5 grid grid-cols-5 gap-3">
         <button
           type="button"
-          onClick={onCerrar}
+          onClick={confirmandoExceso ? () => setConfirmandoExceso(false) : onCerrar}
           className="col-span-2 h-14 rounded-2xl border-2 border-slate-200 font-bold text-slate-600 hover:bg-slate-50"
         >
-          Cerrar
+          {confirmandoExceso ? 'Revisar' : 'Cerrar'}
         </button>
         <button
           type="button"
           onClick={confirmar}
           disabled={!ahora}
-          className="col-span-3 flex h-14 items-center justify-center gap-2 rounded-2xl bg-navy-700 text-lg font-bold text-white hover:bg-navy-800 disabled:opacity-40"
+          className={`col-span-3 flex h-14 items-center justify-center gap-2 rounded-2xl text-lg font-bold text-white disabled:opacity-40 ${
+            confirmandoExceso ? 'bg-red-600 hover:bg-red-700' : 'bg-navy-700 hover:bg-navy-800'
+          }`}
         >
-          <PackageCheck className="size-5" />
-          Entregar{ahora ? ` ${ahora}` : ''}
+          {confirmandoExceso ? <TriangleAlert className="size-5" /> : <PackageCheck className="size-5" />}
+          {confirmandoExceso ? 'Sí, entregar de todos modos' : `Entregar${ahora ? ` ${ahora}` : ''}`}
         </button>
       </div>
       <p className="mt-2 text-center text-xs text-slate-500">Las prendas entregadas se descuentan del inventario en ese momento.</p>

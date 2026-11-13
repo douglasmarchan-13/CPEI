@@ -5,12 +5,16 @@ import { TALLAS, precioDe } from '../../domain/catalogo'
 import { enTallerPara, piezasTotales, tallasConPocas } from '../../domain/inventario'
 import { useDatos, useUi } from '../../store/contextos'
 import { mxn, plural } from '../../utils/formato'
+import { NuevaCompraHoja } from '../compras/NuevaCompraHoja'
 import { InventarioCard } from './InventarioCard'
+import { InventarioHoja, type ModoInventario } from './MovimientoHojas'
 
 export function InventarioPage() {
   const { datos } = useDatos()
   const { escuela } = useUi()
   const [soloPocas, setSoloPocas] = useState(false)
+  const [hoja, setHoja] = useState<{ modo: ModoInventario; itemId: string } | null>(null)
+  const [compraDe, setCompraDe] = useState<string | null>(null)
 
   const items = datos.inventario.filter((it) => escuela === 'todas' || it.escuela === escuela)
   const piezas = items.reduce((s, it) => s + piezasTotales(it), 0)
@@ -58,11 +62,21 @@ export function InventarioPage() {
 
       <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
         {visibles.length ? (
-          visibles.map((it) => <InventarioCard key={it.id} item={it} soloPocas={soloPocas} />)
+          visibles.map((it) => (
+            <InventarioCard
+              key={it.id}
+              item={it}
+              soloPocas={soloPocas}
+              onAbrir={(modo) => (modo === 'compra' ? setCompraDe(it.id) : setHoja({ modo, itemId: it.id }))}
+            />
+          ))
         ) : (
           <Vacio icono={PackageCheck} titulo="Inventario completo" texto="No hay tallas con pocas piezas en esta escuela." />
         )}
       </div>
+
+      <InventarioHoja modo={hoja?.modo ?? null} itemId={hoja?.itemId ?? null} onCerrar={() => setHoja(null)} />
+      <NuevaCompraHoja abierta={!!compraDe} itemInicial={compraDe} onCerrar={() => setCompraDe(null)} />
     </div>
   )
 }

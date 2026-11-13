@@ -23,7 +23,11 @@ export const almacenLocal: Almacen = {
       const crudo = localStorage.getItem(CLAVE)
       if (!crudo) return null
       const datos = JSON.parse(crudo) as Datos
-      return datos.version === 1 ? datos : null
+      if (datos.version !== 1) return null
+      // Datos guardados antes de que existiera el kárdex de inventario
+      datos.movimientos ??= []
+      datos.compras ??= []
+      return datos
     } catch {
       return null
     }

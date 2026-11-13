@@ -28,4 +28,11 @@ export const disponible = (d: Datos, item: ItemInventario, talla: Talla) =>
 
 export const piezasTotales = (item: ItemInventario) => TALLAS.reduce((s, t) => s + item.stock[t], 0)
 
+/** Kárdex de una prenda, del movimiento más reciente al más antiguo */
+export const movimientosDe = (d: Datos, itemId: string) =>
+  d.movimientos
+    .filter((m) => m.itemId === itemId)
+    .reverse() // se registran en orden; así los empates de fecha quedan del último al primero
+    .sort((a, b) => b.fecha.localeCompare(a.fecha))
+
 export const tallasConPocas = (item: ItemInventario) => TALLAS.filter((t) => item.stock[t] <= POCAS_PIEZAS)
