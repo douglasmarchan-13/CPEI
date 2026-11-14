@@ -1,19 +1,8 @@
-import { Lightbulb, RotateCcw } from 'lucide-react'
+import { Lightbulb } from 'lucide-react'
 import { Hoja } from '../../components/Hoja'
 import type { AyudaModulo } from './contenido'
 
-export function AyudaHoja({
-  ayuda,
-  abierta,
-  onCerrar,
-  onVerTodas,
-}: {
-  ayuda: AyudaModulo | undefined
-  abierta: boolean
-  onCerrar(): void
-  /** Vuelve a mostrar la ayuda de todos los módulos al entrar */
-  onVerTodas(): void
-}) {
+export function AyudaHoja({ ayuda, abierta, onCerrar }: { ayuda: AyudaModulo | undefined; abierta: boolean; onCerrar(): void }) {
   if (!ayuda) return null
   const Icono = ayuda.icono
   return (
@@ -61,15 +50,6 @@ export function AyudaHoja({
         className="mt-5 h-14 w-full rounded-2xl bg-navy-700 text-lg font-bold text-white hover:bg-navy-800"
       >
         Entendido
-      </button>
-      {/* En celular no hay menú lateral: desde aquí también se reactivan las ayudas */}
-      <button
-        type="button"
-        onClick={onVerTodas}
-        className="mt-2 flex h-11 w-full items-center justify-center gap-1.5 rounded-xl text-sm font-semibold text-slate-500 hover:bg-slate-50 md:hidden"
-      >
-        <RotateCcw className="size-4" />
-        Ver ayuda de nuevo en todos los módulos
       </button>
     </Hoja>
   )
