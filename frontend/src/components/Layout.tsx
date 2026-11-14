@@ -1,4 +1,8 @@
-import { Boxes, ReceiptText, RotateCcw, Shirt, ShoppingCart, Truck, Users, type LucideIcon } from 'lucide-react'
+import { useState } from 'react'
+import { AyudaHoja } from '../features/ayuda/AyudaHoja'
+import { AYUDAS } from '../features/ayuda/contenido'
+import { ayudasVistas, guardarAyudasVistas } from '../services/preferencias'
+import { Boxes, CircleHelp, ReceiptText, RotateCcw, Shirt, ShoppingCart, Truck, Users, type LucideIcon } from 'lucide-react'
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { TIENDA } from '../domain/catalogo'
 import { tallasConPocas } from '../domain/inventario'
@@ -72,6 +76,27 @@ export function Layout() {
   ]
   const actual = secciones.find((s) => pathname.startsWith(s.ruta)) ?? secciones[0]
 
+  /* ----- Ayuda: se abre sola la primera vez que se entra a cada módulo ----- */
+  const [vistas, setVistas] = useState(ayudasVistas)
+  const [ayudaManual, setAyudaManual] = useState(false)
+  const ayuda = AYUDAS[actual.ruta]
+  const ayudaAbierta = !!ayuda && (ayudaManual || !vistas.has(actual.ruta))
+
+  const cerrarAyuda = () => {
+    setAyudaManual(false)
+    if (vistas.has(actual.ruta)) return
+    const nuevas = new Set(vistas).add(actual.ruta)
+    setVistas(nuevas)
+    guardarAyudasVistas(nuevas)
+  }
+
+  const verAyudasDeNuevo = () => {
+    const nuevas = new Set<string>()
+    setVistas(nuevas)
+    guardarAyudasVistas(nuevas)
+    avisar('La ayuda volverá a aparecer al entrar a cada módulo')
+  }
+
   const reiniciar = () => {
     if (!window.confirm('¿Restablecer todos los datos de ejemplo? Se perderán los cambios hechos.')) return
     restablecer()
@@ -110,8 +135,16 @@ export function Layout() {
         </nav>
         <button
           type="button"
+          onClick={verAyudasDeNuevo}
+          className="mx-3 flex flex-col items-center gap-1 rounded-2xl px-2 py-3 text-center text-[11px] font-semibold text-navy-200 hover:bg-white/10 lg:flex-row lg:gap-3 lg:px-4 lg:text-left lg:text-sm"
+        >
+          <CircleHelp className="size-5 shrink-0" />
+          <span>Ver ayuda de nuevo</span>
+        </button>
+        <button
+          type="button"
           onClick={reiniciar}
-          className="m-3 flex flex-col items-center gap-1 rounded-2xl px-2 py-3 text-[11px] font-semibold text-navy-200 hover:bg-white/10 lg:flex-row lg:gap-3 lg:px-4 lg:text-sm"
+          className="m-3 mt-0 flex flex-col items-center gap-1 rounded-2xl px-2 py-3 text-[11px] font-semibold text-navy-200 hover:bg-white/10 lg:flex-row lg:gap-3 lg:px-4 lg:text-sm"
         >
           <RotateCcw className="size-5" />
           <span>Restablecer</span>
@@ -133,6 +166,15 @@ export function Layout() {
                 {fFechaLarga()}
               </p>
             </div>
+            <button
+              type="button"
+              onClick={() => setAyudaManual(true)}
+              aria-label={`Ayuda de ${actual.etiqueta}`}
+              title={`Ayuda de ${actual.etiqueta}`}
+              className="grid size-11 shrink-0 place-items-center rounded-xl bg-white/10 hover:bg-white/20 md:border-2 md:border-slate-200 md:bg-white md:text-navy-700 md:hover:bg-slate-100"
+            >
+              <CircleHelp className="size-6" />
+            </button>
             <button
               type="button"
               onClick={reiniciar}
@@ -175,6 +217,8 @@ export function Layout() {
           ))}
         </div>
       </nav>
+
+      <AyudaHoja ayuda={ayuda} abierta={ayudaAbierta} onCerrar={cerrarAyuda} onVerTodas={verAyudasDeNuevo} />
     </div>
   )
 }

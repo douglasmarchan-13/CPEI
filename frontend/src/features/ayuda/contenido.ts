@@ -1,0 +1,184 @@
+/**
+ * Textos de la ayuda de cada módulo. Para cambiar lo que se explica,
+ * solo edita este archivo. La clave es la ruta del módulo.
+ */
+import {
+  Ban,
+  Boxes,
+  CircleDollarSign,
+  Filter,
+  HandCoins,
+  History,
+  ListChecks,
+  PackageCheck,
+  PackageMinus,
+  PackagePlus,
+  Plus,
+  Printer,
+  ReceiptText,
+  Search,
+  ShoppingCart,
+  SlidersHorizontal,
+  Truck,
+  Users,
+  Wallet,
+  type LucideIcon,
+} from 'lucide-react'
+import type { ComponentType } from 'react'
+import { IconoWhatsApp } from '../../components/ui'
+
+export interface PasoAyuda {
+  icono: ComponentType<{ className?: string }>
+  titulo: string
+  texto: string
+}
+
+export interface AyudaModulo {
+  icono: LucideIcon
+  titulo: string
+  subtitulo: string
+  pasos: PasoAyuda[]
+  consejo?: string
+}
+
+export const AYUDAS: Record<string, AyudaModulo> = {
+  '/pedidos': {
+    icono: Users,
+    titulo: 'Cómo usar Pedidos',
+    subtitulo: 'Apartados, abonos y entregas',
+    pasos: [
+      {
+        icono: Search,
+        titulo: 'Busca y filtra',
+        texto: 'Busca por alumno, papá, folio o prenda. Filtra por escuela y por estado: Todos, Saldo, Pagados o Taller.',
+      },
+      {
+        icono: Plus,
+        titulo: 'Nuevo pedido',
+        texto: 'Con el botón verde eliges escuela, prendas y tallas, y registras el anticipo. Lo que no hay en tienda se manda al taller.',
+      },
+      {
+        icono: HandCoins,
+        titulo: 'Abonar',
+        texto: 'Registra cada pago y genera su recibo. Al liquidar te pregunta si el cliente se lleva las prendas.',
+      },
+      {
+        icono: PackageCheck,
+        titulo: 'Entregar',
+        texto: 'Marca qué prendas se lleva hoy. Te avisa si entregas más de lo que ha pagado.',
+      },
+    ],
+    consejo: 'Las prendas apartadas siguen en tienda; solo se descuentan del inventario al entregarlas.',
+  },
+  '/recibo': {
+    icono: ReceiptText,
+    titulo: 'Cómo usar Recibo',
+    subtitulo: 'Comprobantes de pago',
+    pasos: [
+      {
+        icono: ListChecks,
+        titulo: 'Elige un recibo',
+        texto: 'Abajo aparecen todos los abonos, del más reciente al más antiguo.',
+      },
+      {
+        icono: IconoWhatsApp,
+        titulo: 'Envíalo por WhatsApp',
+        texto: 'Se arma el mensaje con el saldo y lo que falta por entregar.',
+      },
+      {
+        icono: Printer,
+        titulo: 'Imprímelo',
+        texto: 'Si el cliente lo quiere en papel, usa el botón Imprimir.',
+      },
+    ],
+  },
+  '/proveedores': {
+    icono: Truck,
+    titulo: 'Cómo usar Proveedores',
+    subtitulo: 'Cuentas por pagar',
+    pasos: [
+      {
+        icono: Wallet,
+        titulo: 'Revisa lo que debes',
+        texto: 'Arriba ves el total por pagar, lo vencido y lo que vence en los próximos 7 días.',
+      },
+      {
+        icono: Filter,
+        titulo: 'Filtra',
+        texto: 'Pendientes, Pagados o Todos. Las cuentas se ordenan por fecha de vencimiento.',
+      },
+      {
+        icono: CircleDollarSign,
+        titulo: 'Marca como pagada',
+        texto: 'Desde la tarjeta registras el pago. Si te equivocas, puedes deshacerlo.',
+      },
+      {
+        icono: Plus,
+        titulo: 'Nueva cuenta',
+        texto: 'Para telas, maquila, bordado y otros insumos que no entran al inventario.',
+      },
+    ],
+    consejo: 'Las compras de prendas terminadas se registran en Compras, no aquí.',
+  },
+  '/inventario': {
+    icono: Boxes,
+    titulo: 'Cómo usar Inventario',
+    subtitulo: 'Existencias por prenda y talla',
+    pasos: [
+      {
+        icono: Boxes,
+        titulo: 'Revisa existencias',
+        texto: 'Cada tarjeta muestra las piezas por talla. Naranja = pocas piezas, rojo = agotado.',
+      },
+      {
+        icono: PackagePlus,
+        titulo: 'Entra mercancía con "Compra"',
+        texto: 'Registra lo que te entrega el proveedor; las existencias suben solas.',
+      },
+      {
+        icono: PackageMinus,
+        titulo: 'Sale mercancía al entregar un pedido',
+        texto:
+          'Las existencias bajan cuando, en Pedidos, marcas con "Entregar" las prendas que el cliente se lleva. Apartar o abonar no las descuenta.',
+      },
+      {
+        icono: SlidersHorizontal,
+        titulo: 'Corrige con "Ajuste"',
+        texto: 'Si el conteo físico no cuadra. Siempre pide un motivo.',
+      },
+      {
+        icono: History,
+        titulo: 'Consulta "Movimientos"',
+        texto: 'Cuándo y por qué cambió cada talla: compras, entregas, ajustes y devoluciones.',
+      },
+    ],
+    consejo: 'Aquí no hay botones de + / −: el inventario solo sube con Compras y solo baja con entregas de Pedidos (o con un ajuste).',
+  },
+  '/compras': {
+    icono: ShoppingCart,
+    titulo: 'Cómo usar Compras',
+    subtitulo: 'Entrada de mercancía',
+    pasos: [
+      {
+        icono: Plus,
+        titulo: 'Nueva compra',
+        texto: 'Elige proveedor y factura, y agrega las prendas con sus piezas por talla y su costo.',
+      },
+      {
+        icono: Wallet,
+        titulo: 'Contado o crédito',
+        texto: 'A crédito queda como cuenta por pagar en Proveedores; de contado queda registrada como pagada.',
+      },
+      {
+        icono: Filter,
+        titulo: 'Revisa tus compras',
+        texto: 'Filtra Todas, Por pagar o Canceladas, y toca una compra para ver su detalle.',
+      },
+      {
+        icono: Ban,
+        titulo: 'Cancelar',
+        texto: 'Solo si se capturó por error: retira la mercancía del inventario.',
+      },
+    ],
+  },
+}
