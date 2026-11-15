@@ -162,7 +162,7 @@ export function Layout() {
           <h1 className="mx-auto max-w-7xl px-4 pb-3 text-2xl font-extrabold tracking-tight md:hidden">{actual.titulo}</h1>
         </header>
 
-        <main className="mx-auto max-w-7xl px-4 pt-4 pb-44 md:px-6 md:pt-6 md:pb-28 lg:px-8">
+        <main className="mx-auto max-w-7xl px-4 pt-4 pb-[calc(max(env(safe-area-inset-bottom),8px)_+_168px)] md:px-6 md:pt-6 md:pb-32 lg:px-8">
           <Outlet />
         </main>
       </div>

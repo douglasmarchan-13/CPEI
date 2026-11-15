@@ -4,6 +4,7 @@
  * vencidas, por vencer y abonos recientes.
  */
 import { PRENDAS as P, TALLAS, precioDe } from '../domain/catalogo'
+import { registrarCompra, type NuevaCompra } from '../domain/operaciones'
 import type { Abono, CuentaPorPagar, Datos, Entrega, EscuelaId, ItemInventario, MovimientoInventario, Pedido, Talla } from '../domain/tipos'
 import { inicioDelDia, r2 } from '../utils/formato'
 
@@ -345,6 +346,44 @@ export function crearDatosDeEjemplo(hoy: Date = new Date()): Datos {
     },
   ]
 
+  // Compras de mercancía de ejemplo (dentro del mes en curso para que cuenten en el resumen).
+  // Las existencias de arriba ya incluyen estas piezas: se descuentan del inventario
+  // inicial y registrarCompra las vuelve a sumar, dejando kárdex y cuentas coherentes.
+  const inicioMes = new Date(base.getFullYear(), base.getMonth(), 1, 10)
+  const enElMes = (dias: number, h = 10) => {
+    const f = new Date(d(dias, h))
+    return (f < inicioMes ? inicioMes : f).toISOString()
+  }
+  const comprasSemilla: NuevaCompra[] = [
+    {
+      proveedor: 'Uniformes Escolares del Bajío',
+      factura: 'UEB-1187',
+      fecha: enElMes(-6, 12),
+      pago: 'credito',
+      vence: d(15),
+      lineas: [
+        { itemId: 'I02', talla: 6, cantidad: 5, costoUnitario: 260 },
+        { itemId: 'I02', talla: 8, cantidad: 4, costoUnitario: 260 },
+        { itemId: 'I03', talla: 8, cantidad: 6, costoUnitario: 210 },
+      ],
+      notas: 'Reposición para Benito Juárez antes del regreso a clases.',
+    },
+    {
+      proveedor: 'Confecciones Lupita',
+      factura: 'CL-0438',
+      fecha: enElMes(-2, 11),
+      pago: 'contado',
+      lineas: [
+        { itemId: 'I05', talla: 6, cantidad: 8, costoUnitario: 135 },
+        { itemId: 'I05', talla: 8, cantidad: 8, costoUnitario: 135 },
+        { itemId: 'I08', talla: 8, cantidad: 6, costoUnitario: 120 },
+      ],
+    },
+  ]
+  for (const c of comprasSemilla) {
+    for (const l of c.lineas) inventario.find((x) => x.id === l.itemId)!.stock[l.talla] -= l.cantidad
+  }
+
   // Existencia de arranque registrada en el kárdex
   const movimientos: MovimientoInventario[] = inventario.flatMap((it) =>
     TALLAS.filter((t) => it.stock[t] > 0).map((t) => ({
@@ -359,5 +398,7 @@ export function crearDatosDeEjemplo(hoy: Date = new Date()): Datos {
     })),
   )
 
-  return { version: 1, nextFolio: 1212, pedidos, proveedores, inventario, movimientos, compras: [] }
+  const datos: Datos = { version: 1, nextFolio: 1212, pedidos, proveedores, inventario, movimientos, compras: [] }
+  for (const c of comprasSemilla) registrarCompra(datos, c, new Date(c.fecha))
+  return datos
 }

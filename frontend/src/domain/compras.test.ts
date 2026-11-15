@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { crearDatosDeEjemplo } from '../data/ejemplo'
 import { PRENDAS } from './catalogo'
-import { estadoPagoCompra, piezasCompra } from './compras'
+import { comprasDelMes, estadoPagoCompra, piezasCompra } from './compras'
 import { itemInventarioDe } from './inventario'
 import { cancelarCompra, entregar, faltantesParaCancelar, registrarCompra, type NuevaCompra } from './operaciones'
 import type { Datos, ItemInventario } from './tipos'
@@ -29,11 +29,18 @@ beforeEach(() => {
 })
 
 describe('compras de mercancía', () => {
+  it('los datos de ejemplo traen 2 compras del mes con su cuenta en Proveedores', () => {
+    expect(d.compras.map((c) => c.id)).toEqual(['C-0001', 'C-0002'])
+    expect(comprasDelMes(d, HOY)).toHaveLength(2)
+    for (const c of d.compras) expect(d.proveedores.some((x) => x.id === c.cuentaId)).toBe(true)
+    expect(polo.stock[6]).toBe(10) // la existencia mostrada ya incluye lo comprado
+  })
+
   it('suma al inventario, registra el kárdex y crea la cuenta por pagar', () => {
     const [t8, t10] = [polo.stock[8], polo.stock[10]]
     const c = registrarCompra(d, compra(), HOY)
 
-    expect(c.id).toBe('C-0001')
+    expect(c.id).toBe('C-0003') // C-0001 y C-0002 vienen en los datos de ejemplo
     expect(c.total).toBe(1800)
     expect(piezasCompra(c)).toBe(15)
     expect(polo.stock[8]).toBe(t8 + 10)
@@ -53,7 +60,7 @@ describe('compras de mercancía', () => {
 
   it('los folios son consecutivos', () => {
     registrarCompra(d, compra(), HOY)
-    expect(registrarCompra(d, compra(), HOY).id).toBe('C-0002')
+    expect(registrarCompra(d, compra(), HOY).id).toBe('C-0004')
   })
 
   it('valida proveedor, piezas, costo y vencimiento', () => {
@@ -61,7 +68,7 @@ describe('compras de mercancía', () => {
     expect(() => registrarCompra(d, compra({ lineas: [{ itemId: polo.id, talla: 8, cantidad: 0, costoUnitario: 1 }] }))).toThrow()
     expect(() => registrarCompra(d, compra({ lineas: [{ itemId: polo.id, talla: 8, cantidad: 1, costoUnitario: 0 }] }))).toThrow()
     expect(() => registrarCompra(d, compra({ vence: undefined }))).toThrow()
-    expect(d.compras).toHaveLength(0)
+    expect(d.compras).toHaveLength(2)
   })
 
   it('cancelar retira la mercancía y elimina la cuenta', () => {
@@ -70,7 +77,7 @@ describe('compras de mercancía', () => {
     cancelarCompra(d, c.id, 'Capturada dos veces', HOY)
     expect(polo.stock[8]).toBe(t8)
     expect(d.proveedores.some((x) => x.id === c.cuentaId)).toBe(false)
-    expect(d.compras[0].cancelada).toBeTruthy()
+    expect(d.compras.find((x) => x.id === c.id)?.cancelada).toBeTruthy()
     expect(() => cancelarCompra(d, c.id, '', HOY)).toThrow()
   })
 

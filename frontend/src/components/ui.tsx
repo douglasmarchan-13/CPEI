@@ -118,14 +118,15 @@ export function Campo({ etiqueta, children }: { etiqueta: string; children: Reac
 /** Botón flotante para la acción principal de la pantalla */
 export function BotonFlotante({ etiqueta, onClick }: { etiqueta: string; onClick(): void }) {
   return (
-    <div className="pointer-events-none fixed right-0 bottom-[92px] left-0 z-30 md:bottom-8 md:left-24 lg:left-64">
+    // En celular queda 8px por encima de la barra de pestañas (≈66px + zona segura del dispositivo)
+    <div className="pointer-events-none fixed right-0 bottom-[calc(max(env(safe-area-inset-bottom),8px)_+_74px)] left-0 z-30 md:bottom-8 md:left-24 lg:left-64">
       <div className="mx-auto flex max-w-7xl justify-end px-4 md:px-6 lg:px-8">
         <button
           type="button"
           onClick={onClick}
-          className="pointer-events-auto flex h-14 items-center gap-2 rounded-full bg-emerald-600 pr-5 pl-4 text-base font-bold text-white shadow-lg shadow-emerald-900/20 hover:bg-emerald-700 active:bg-emerald-700"
+          className="pointer-events-auto flex min-h-11 items-center gap-1.5 rounded-full bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-emerald-900/20 hover:bg-emerald-700 active:bg-emerald-700"
         >
-          <Plus className="size-6" />
+          <Plus className="size-5" />
           {etiqueta}
         </button>
       </div>
