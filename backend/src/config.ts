@@ -29,7 +29,8 @@ export function leerConfiguracion(env: Record<string, string | undefined> = proc
 
   const corsOrigen = (env.CORS_ORIGIN ?? 'http://localhost:5173')
     .split(',')
-    .map((s) => s.trim())
+    // Sin '/' final: el navegador manda el origen sin ella
+    .map((s) => s.trim().replace(/\/+$/, ''))
     .filter(Boolean)
 
   return {
