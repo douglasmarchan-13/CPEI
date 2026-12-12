@@ -124,7 +124,7 @@ create table invitaciones (
   check (expira_en > creado_en)
 );
 create unique index invitaciones_pendiente_uq
-  on invitaciones (lower(email)) where aceptada_en is null and revocada_en is null;
+  on invitaciones (empresa_id, lower(email)) where aceptada_en is null and revocada_en is null;
 create index invitaciones_empresa_idx on invitaciones (empresa_id, creado_en desc);
 comment on table invitaciones is 'Invitaciones para unirse a una empresa como gerente o vendedor';
 comment on column invitaciones.token_hash is 'SHA-256 (hex) del token que va en el enlace; el token en claro no se guarda';

@@ -52,15 +52,6 @@ const mapInvitacion = (i: FilaInvitacion) => ({
 export async function crearInvitacionEn(m: EntityManager, n: { empresaId: string; email: string; rol: RolEmpresa; invitadoPor: string }) {
   const email = n.email.trim().toLowerCase()
   if (await correoOcupado(m, email)) throw new ConflictException('Ya existe un usuario con ese correo')
-  const otras: { empresa_id: string }[] = await m.query(
-    `select empresa_id from invitaciones
-      where lower(email) = $1 and aceptada_en is null and revocada_en is null
-      for update`,
-    [email],
-  )
-  if (otras.some((o) => o.empresa_id !== n.empresaId)) {
-    throw new ConflictException('Ese correo ya tiene una invitación pendiente de otra empresa')
-  }
   await m.query(
     `update invitaciones set revocada_en = now()
       where empresa_id = $1 and lower(email) = $2 and aceptada_en is null and revocada_en is null`,
