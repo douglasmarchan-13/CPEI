@@ -1,7 +1,7 @@
 import { HandCoins, Package, Scissors, Search, SearchX, Wallet } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { BotonFlotante, ChipsEscuelas, Segmentado, TarjetaStat, Vacio } from '../../components/ui'
+import { BotonFlotante, Segmentado, TarjetaStat, Vacio } from '../../components/ui'
 import { escuelaDe } from '../../domain/catalogo'
 import { abonadoPedido, estaPagado, listasParaEntregar, porSurtir, saldoPedido, ultimoAbono } from '../../domain/pedidos'
 import { useAviso, useDatos, useUi } from '../../store/contextos'
@@ -15,7 +15,7 @@ type Filtro = 'todos' | 'saldo' | 'pagado' | 'taller'
 
 export function PedidosPage() {
   const { datos } = useDatos()
-  const { escuela, setRecibo } = useUi()
+  const { setRecibo } = useUi()
   const { avisar } = useAviso()
   const navegar = useNavigate()
 
@@ -25,15 +25,15 @@ export function PedidosPage() {
   const [entregaDe, setEntregaDe] = useState<string | null>(null)
   const [nuevo, setNuevo] = useState(false)
 
+  // datos.pedidos ya viene solo con los de la escuela activa
   const base = useMemo(() => {
     const q = normalizar(busqueda.trim())
     return datos.pedidos.filter((p) => {
-      if (escuela !== 'todas' && p.escuela !== escuela) return false
       if (!q) return true
       const texto = [p.id, p.alumno, p.tutor, p.tel, escuelaDe(p.escuela).nombre, p.grado, ...p.items.map((i) => i.prenda)].join(' ')
       return normalizar(texto).includes(q)
     })
-  }, [datos.pedidos, escuela, busqueda])
+  }, [datos.pedidos, busqueda])
 
   const conSaldo = base.filter((p) => !estaPagado(p))
   const pagados = base.filter(estaPagado)
@@ -80,7 +80,7 @@ export function PedidosPage() {
       </div>
 
       <div className="space-y-4 lg:flex lg:items-end lg:gap-6 lg:space-y-0">
-        <label className="relative block lg:w-96 lg:shrink-0">
+        <label className="relative block lg:w-[28rem] lg:shrink-0">
           <Search className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-slate-400" />
           <input
             type="search"
@@ -91,9 +91,6 @@ export function PedidosPage() {
             className="h-14 w-full rounded-2xl border-2 border-slate-200 bg-white pr-4 pl-12 text-base shadow-sm placeholder:text-slate-400 focus:border-navy-500 focus:outline-none"
           />
         </label>
-        <div className="min-w-0 lg:flex-1">
-          <ChipsEscuelas />
-        </div>
       </div>
 
       <div className="md:max-w-xl">
@@ -121,7 +118,13 @@ export function PedidosPage() {
             />
           ))
         ) : (
-          <Vacio icono={SearchX} titulo="Sin resultados" texto="Prueba con otro nombre o cambia el filtro de escuela." />
+          <Vacio
+            icono={SearchX}
+            titulo="Sin resultados"
+            texto={
+              busqueda.trim() ? 'Prueba con otro nombre o cambia de escuela en el encabezado.' : 'Esta escuela todavía no tiene pedidos.'
+            }
+          />
         )}
       </div>
 

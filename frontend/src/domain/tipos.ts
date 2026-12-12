@@ -4,7 +4,8 @@
  */
 
 export type Talla = 4 | 6 | 8 | 10 | 12 | 14
-export type EscuelaId = 'bj' | 'mh' | 'sj' | 'cv'
+/** Clave corta de la escuela (bj, mh…); cada empresa tiene las suyas */
+export type EscuelaId = string
 export type MetodoPago = 'Efectivo' | 'Transferencia' | 'Tarjeta'
 /** 'Prendas' = mercancía terminada; solo la genera el módulo de Compras */
 export type TipoCompra = 'Telas' | 'Maquila' | 'Bordado' | 'Tejido' | 'Avíos' | 'Prendas'
@@ -139,6 +140,8 @@ export interface Datos {
   inventario: ItemInventario[]
   movimientos: MovimientoInventario[]
   compras: Compra[]
+  /** Solo cuando los datos vienen de la API: el catálogo de la empresa */
+  catalogo?: import('./catalogo').CatalogoEmpresa
 }
 
 /* ---------- Compras de mercancía ---------- */

@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Hoja } from '../../components/Hoja'
 import { escuelaDe } from '../../domain/catalogo'
 import { itemInventarioDe } from '../../domain/inventario'
-import { deshacerEntrega, entregar, recibirDelTaller } from '../../domain/operaciones'
+import type { ResultadoEntrega } from '../../domain/operaciones'
 import {
   abonadoPedido,
   excesoSobreAbonado,
@@ -16,7 +16,9 @@ import {
   saldoPedido,
 } from '../../domain/pedidos'
 import type { ItemPedido, Pedido } from '../../domain/tipos'
+import { api, seg, textoError } from '../../services/api'
 import { useAviso, useDatos } from '../../store/contextos'
+import { useEnvio } from '../../store/useEnvio'
 import { fFecha, fHora, mxn2, plural } from '../../utils/formato'
 
 export function EntregaHoja({ pedidoId, onCerrar }: { pedidoId: string | null; onCerrar(): void }) {
@@ -35,7 +37,8 @@ export function EntregaHoja({ pedidoId, onCerrar }: { pedidoId: string | null; o
 }
 
 function ContenidoEntrega({ pedido, onCerrar }: { pedido: Pedido; onCerrar(): void }) {
-  const { datos, actualizar } = useDatos()
+  const { datos, ejecutar } = useDatos()
+  const { enviando, enviar } = useEnvio()
   const { avisar } = useAviso()
   const [cantidades, setCantidades] = useState<number[]>(() => pedido.items.map(() => 0))
 
@@ -55,11 +58,18 @@ function ContenidoEntrega({ pedido, onCerrar }: { pedido: Pedido; onCerrar(): vo
   const cambiar = (k: number, delta: number) =>
     cambiarCantidades(cantidades.map((c, i) => (i === k ? Math.max(0, Math.min(piezasListas(pedido.items[k]), c + delta)) : c)))
 
-  const recibir = (k: number, n: number) => {
-    const it = pedido.items[k]
-    const llegaron = actualizar((d) => recibirDelTaller(d, pedido.id, k, n))
-    avisar(`Llegaron del taller: ${llegaron}× ${it.prenda} T${it.talla}. Ya están listas para entregar.`)
-  }
+  const recibir = (k: number, n: number) =>
+    enviar(async () => {
+      const it = pedido.items[k]
+      try {
+        const { recibidas } = await ejecutar(() =>
+          api.post<{ recibidas: number }>(`/pedidos/${seg(pedido.id)}/taller`, { indice: k, cantidad: n }),
+        )
+        avisar(`Llegaron del taller: ${recibidas}× ${it.prenda} T${it.talla}. Ya están listas para entregar.`)
+      } catch (e) {
+        avisar(textoError(e, 'No se pudo registrar lo que llegó del taller'), 'alerta')
+      }
+    })
 
   const confirmar = () => {
     // Primera vez: si entrega más de lo abonado, pedimos confirmación explícita
@@ -67,27 +77,37 @@ function ContenidoEntrega({ pedido, onCerrar }: { pedido: Pedido; onCerrar(): vo
       setConfirmandoExceso(true)
       return
     }
-    const r = actualizar((d) => {
-      const res = entregar(d, pedido.id, cantidades, saldo > 0 ? 'Entrega parcial' : 'Entrega')
-      const p = d.pedidos.find((x) => x.id === pedido.id)
-      return res && p ? { ...res, quedan: porRetirar(p), tl: porSurtir(p) } : null
-    })
-    if (!r) return
-    onCerrar()
-    const { quedan, tl } = r
-    avisar(
-      `Se entregaron ${r.piezas} ${plural(r.piezas, 'prenda', 'prendas')} a ${pedido.alumno}${
-        quedan ? ` · quedan ${quedan} pendientes${tl ? ` (${tl} en taller)` : ''}` : ' · pedido entregado completo'
-      }`,
-      r.faltantes.length ? 'alerta' : 'ok',
-      {
-        etiqueta: 'Deshacer',
-        hacer: () => {
-          actualizar((d) => deshacerEntrega(d, pedido.id, r.entregaId))
-          avisar('Entrega deshecha: las prendas regresaron al inventario')
+    void enviar(async () => {
+      let r: ResultadoEntrega & { quedan: number; tl: number }
+      try {
+        const res = await ejecutar(() =>
+          api.post<{ entrega: ResultadoEntrega; pedido: Pedido }>(`/pedidos/${seg(pedido.id)}/entregas`, {
+            cantidades,
+            nota: saldo > 0 ? 'Entrega parcial' : 'Entrega',
+          }),
+        )
+        r = { ...res.entrega, quedan: porRetirar(res.pedido), tl: porSurtir(res.pedido) }
+      } catch (e) {
+        avisar(textoError(e, 'No se pudo registrar la entrega'), 'alerta')
+        return
+      }
+      onCerrar()
+      const { quedan, tl } = r
+      avisar(
+        `Se entregaron ${r.piezas} ${plural(r.piezas, 'prenda', 'prendas')} a ${pedido.alumno}${
+          quedan ? ` · quedan ${quedan} pendientes${tl ? ` (${tl} en taller)` : ''}` : ' · pedido entregado completo'
+        }`,
+        r.faltantes.length ? 'alerta' : 'ok',
+        {
+          etiqueta: 'Deshacer',
+          hacer: () => {
+            ejecutar(() => api.delete(`/pedidos/${seg(pedido.id)}/entregas/${seg(r.entregaId)}`))
+              .then(() => avisar('Entrega deshecha: las prendas regresaron al inventario'))
+              .catch((e) => avisar(textoError(e, 'No se pudo deshacer la entrega'), 'alerta'))
+          },
         },
-      },
-    )
+      )
+    })
   }
 
   return (
@@ -180,7 +200,7 @@ function ContenidoEntrega({ pedido, onCerrar }: { pedido: Pedido; onCerrar(): vo
         <button
           type="button"
           onClick={confirmar}
-          disabled={!ahora}
+          disabled={!ahora || enviando}
           className={`col-span-3 flex h-14 items-center justify-center gap-2 rounded-2xl text-lg font-bold text-white disabled:opacity-40 ${
             confirmandoExceso ? 'bg-red-600 hover:bg-red-700' : 'bg-navy-700 hover:bg-navy-800'
           }`}

@@ -2,11 +2,14 @@ import { Banknote, CalendarClock, PackagePlus, Plus, Trash2 } from 'lucide-react
 import { useState } from 'react'
 import { Hoja } from '../../components/Hoja'
 import { BadgeEscuela, Campo, IconoPrenda, Segmentado, claseInput } from '../../components/ui'
-import { ESCUELAS, TALLAS, escuelaDe } from '../../domain/catalogo'
-import { registrarCompra, type LineaCompra } from '../../domain/operaciones'
+import { TALLAS, escuelaDe } from '../../domain/catalogo'
+import type { LineaCompra } from '../../domain/operaciones'
 import { nombresDeProveedores } from '../../domain/proveedores'
-import type { EscuelaId, FormaPagoCompra, ItemInventario, Talla } from '../../domain/tipos'
-import { useAviso, useDatos, useUi } from '../../store/contextos'
+import type { Compra, FormaPagoCompra, ItemInventario, Talla } from '../../domain/tipos'
+import { api, textoError } from '../../services/api'
+import { useAviso, useDatos, useEscuela } from '../../store/contextos'
+import { useEnvio } from '../../store/useEnvio'
+import { SubtituloEscuela } from '../escuela/CambiarEscuela'
 import { DIA_MS, aInputFecha, deInputFecha, mxn2, plural, r2, soloDigitos } from '../../utils/formato'
 
 const NUEVO = '__nuevo'
@@ -46,15 +49,15 @@ export function NuevaCompraHoja({
   onCreada?(id: string): void
 }) {
   return (
-    <Hoja abierta={abierta} onCerrar={onCerrar} titulo="Nueva compra de mercancía" ancho="lg">
+    <Hoja abierta={abierta} onCerrar={onCerrar} titulo="Nueva compra de mercancía" ancho="lg" subtitulo={<SubtituloEscuela />}>
       {abierta && <Formulario itemInicial={itemInicial} onCerrar={onCerrar} onCreada={onCreada} />}
     </Hoja>
   )
 }
 
 function Formulario({ itemInicial, onCerrar, onCreada }: { itemInicial?: string | null; onCerrar(): void; onCreada?(id: string): void }) {
-  const { datos, actualizar } = useDatos()
-  const ui = useUi()
+  const { datos, ejecutar } = useDatos()
+  const { enviando, enviar } = useEnvio()
   const { avisar } = useAviso()
   const nombres = nombresDeProveedores(datos.proveedores)
   const inicial = itemInicial ? datos.inventario.find((x) => x.id === itemInicial) : undefined
@@ -68,7 +71,8 @@ function Formulario({ itemInicial, onCerrar, onCreada }: { itemInicial?: string 
   const [vence, setVence] = useState(() => aInputFecha(new Date(Date.now() + 15 * DIA_MS)))
   const [notas, setNotas] = useState('')
   const [bloques, setBloques] = useState<Bloque[]>(() => (inicial ? [nuevoBloque(inicial)] : []))
-  const [escuela, setEscuela] = useState<EscuelaId>(inicial?.escuela ?? (ui.escuela === 'todas' ? 'bj' : ui.escuela))
+  // Se compra para la escuela activa (datos.inventario ya es solo de esa escuela)
+  const { escuela } = useEscuela()
   const [error, setError] = useState('')
 
   const esNuevo = proveedor === NUEVO
@@ -113,30 +117,32 @@ function Formulario({ itemInicial, onCerrar, onCreada }: { itemInicial?: string 
         costoUnitario: decimal(b.costo),
       })),
     )
-    try {
-      const compra = actualizar((d) =>
-        registrarCompra(d, {
-          proveedor: nombre,
-          factura,
-          fecha: deInputFecha(fecha),
-          lineas,
-          pago,
-          vence: pago === 'credito' ? deInputFecha(vence) : undefined,
-          notas,
-          info: esNuevo && telefono ? { tel: telefono } : undefined,
-        }),
-      )
-      onCerrar()
-      avisar(
-        `Compra ${compra.id} registrada: entraron ${piezas} ${plural(piezas, 'pieza', 'piezas')} al inventario${
-          pago === 'credito' ? ' y quedó la cuenta por pagar' : ''
-        }`,
-        'ok',
-        onCreada ? { etiqueta: 'Ver', hacer: () => onCreada(compra.id) } : undefined,
-      )
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'No se pudo registrar la compra.')
-    }
+    void enviar(async () => {
+      try {
+        const compra = await ejecutar(() =>
+          api.post<Compra>('/compras', {
+            proveedor: nombre,
+            factura,
+            fecha: deInputFecha(fecha),
+            lineas,
+            pago,
+            vence: pago === 'credito' ? deInputFecha(vence) : undefined,
+            notas,
+            info: esNuevo && telefono ? { tel: telefono } : undefined,
+          }),
+        )
+        onCerrar()
+        avisar(
+          `Compra ${compra.id} registrada: entraron ${piezas} ${plural(piezas, 'pieza', 'piezas')} al inventario${
+            pago === 'credito' ? ' y quedó la cuenta por pagar' : ''
+          }`,
+          'ok',
+          onCreada ? { etiqueta: 'Ver', hacer: () => onCreada(compra.id) } : undefined,
+        )
+      } catch (e) {
+        setError(textoError(e, 'No se pudo registrar la compra.'))
+      }
+    })
   }
 
   return (
@@ -272,21 +278,6 @@ function Formulario({ itemInicial, onCerrar, onCreada }: { itemInicial?: string 
           {/* Agregar prenda */}
           <div className="mt-3 rounded-2xl bg-slate-50 p-3">
             <p className="mb-2 text-sm font-bold text-slate-700">Agregar prenda</p>
-            <div className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-2">
-              {ESCUELAS.map((e) => (
-                <button
-                  key={e.id}
-                  type="button"
-                  onClick={() => setEscuela(e.id)}
-                  className={`inline-flex h-10 shrink-0 items-center gap-2 rounded-full border-2 px-3.5 text-sm font-semibold ${
-                    escuela === e.id ? 'border-navy-700 bg-navy-700 text-white' : 'border-slate-200 bg-white text-slate-700'
-                  }`}
-                >
-                  <span className={`size-2 rounded-full ${e.punto}`} />
-                  {e.corto}
-                </button>
-              ))}
-            </div>
             {disponibles.length ? (
               <div className="grid gap-2 sm:grid-cols-2">
                 {disponibles.map((it) => (
@@ -302,7 +293,11 @@ function Formulario({ itemInicial, onCerrar, onCreada }: { itemInicial?: string 
                 ))}
               </div>
             ) : (
-              <p className="text-sm text-slate-500">Ya agregaste todas las prendas de esta escuela.</p>
+              <p className="text-sm text-slate-500">
+                {datos.inventario.some((i) => i.escuela === escuela)
+                  ? 'Ya agregaste todas las prendas de esta escuela.'
+                  : 'Esta escuela todavía no tiene artículos. El gerente los da de alta en Catálogo.'}
+              </p>
             )}
           </div>
         </div>
@@ -376,6 +371,7 @@ function Formulario({ itemInicial, onCerrar, onCreada }: { itemInicial?: string 
         <button
           type="button"
           onClick={guardar}
+          disabled={enviando}
           className="col-span-3 flex h-14 items-center justify-center gap-2 rounded-2xl bg-navy-700 text-lg font-bold text-white hover:bg-navy-800"
         >
           <PackagePlus className="size-5" />

@@ -12,6 +12,7 @@ Funciona en celular, tablet y PC.
 
 ```bash
 npm install          # instalar dependencias (solo la primera vez)
+cp .env.example .env.local   # y pon en VITE_API_URL la dirección del backend
 npm run dev          # abrir en modo desarrollo → http://localhost:5173
 npm run build        # revisar tipos y compilar a dist/
 npm run preview      # ver la versión compilada
@@ -32,10 +33,16 @@ src/
 ├── domain/       Reglas del negocio y tipos (sin React): saldos, abonos,
 │                 entregas, taller, precios por talla, WhatsApp
 ├── data/         Datos de ejemplo y contactos de proveedores
-├── services/     Capa de datos (hoy localStorage; mañana el backend)
-├── store/        Estado de la app: datos, filtros compartidos y avisos
+├── auth/         Sesión (AuthProvider, useAuth), RutaProtegida y roles
+├── services/     Cliente de la API (token, errores)
+├── store/        Estado de la app: datos de la API, filtros compartidos y avisos
 ├── components/   Piezas reutilizables: menú, ventanas, filtros, tarjetas
 ├── features/     Una carpeta por sección
+│   ├── auth/         Login, recuperar contraseña, cambio obligatorio e invitación
+│   ├── admin/        Panel del super admin (empresas y gerentes)
+│   ├── dashboard/    Métricas del gerente con filtro por vendedor
+│   ├── usuarios/     Usuarios e invitaciones (gerente)
+│   ├── catalogo/     Escuelas, prendas y artículos (gerente)
 │   ├── pedidos/      Pedidos, abonos, entregas y nuevo pedido
 │   ├── recibo/       Ticket y envío por WhatsApp
 │   ├── proveedores/  Cuentas por pagar
@@ -59,7 +66,24 @@ src/
 - Cada talla tiene su precio (sube conforme sube la talla).
 - El recibo se envía por WhatsApp con el enlace oficial `https://wa.me/52…`.
 
-## Datos
+## Datos y sesión
 
-Por ahora los datos se guardan en el navegador de cada dispositivo
-(`localStorage`). El botón **Restablecer** recarga los datos de ejemplo.
+Todo se lee y se guarda en el backend (`VITE_API_URL`); en el navegador solo
+queda el token de sesión. Al entrar, cada rol va a su pantalla:
+
+| Rol | Entra a | Ve |
+| --- | --- | --- |
+| Super admin | `/admin` | Empresas y gerentes (no ve la operación) |
+| Gerente | `/dashboard` | Todo lo de su tienda + Dashboard, Usuarios y Catálogo |
+| Vendedor | `/pedidos` | Pedidos, recibos, proveedores, inventario y compras de su tienda |
+
+Después del login, gerente y vendedor eligen **en qué escuela van a trabajar**
+(buscador, recientes y la lista completa). Pedidos, Recibo, Inventario, Compras
+y los artículos del Catálogo muestran solo esa escuela; Proveedores es de toda
+la empresa y el Dashboard deja ver esa escuela o todas. La escuela se cambia
+tocando su nombre en el encabezado y se recuerda por usuario en el dispositivo.
+Si la empresa tiene una sola escuela, se elige sola.
+
+Con una contraseña temporal (usuario nuevo o restablecida) solo se puede ir a
+**Cambiar contraseña** hasta elegir una nueva. Los datos de ejemplo de
+`src/data/ejemplo.ts` quedan solo para las pruebas.

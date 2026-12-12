@@ -50,12 +50,14 @@ export const AYUDAS: Record<string, AyudaModulo> = {
       {
         icono: Search,
         titulo: 'Busca y filtra',
-        texto: 'Busca por alumno, papá, folio o prenda. Filtra por escuela y por estado: Todos, Saldo, Pagados o Taller.',
+        texto:
+          'Ves los pedidos de la escuela activa (arriba, en el encabezado; tócala para cambiarla). Busca por alumno, papá, folio o prenda y filtra por estado: Todos, Saldo, Pagados o Taller.',
       },
       {
         icono: Plus,
         titulo: 'Nuevo pedido',
-        texto: 'Con el botón verde eliges escuela, prendas y tallas, y registras el anticipo. Lo que no hay en tienda se manda al taller.',
+        texto:
+          'Con el botón verde capturas el alumno, eliges prendas y tallas, y registras el anticipo. El pedido queda en la escuela activa. Lo que no hay en tienda se manda al taller.',
       },
       {
         icono: HandCoins,
@@ -118,7 +120,8 @@ export const AYUDAS: Record<string, AyudaModulo> = {
         texto: 'Para telas, maquila, bordado y otros insumos que no entran al inventario.',
       },
     ],
-    consejo: 'Las compras de prendas terminadas se registran en Compras, no aquí.',
+    consejo:
+      'Aquí ves las cuentas de toda la empresa, de todas las escuelas. Las compras de prendas terminadas se registran en Compras, no aquí.',
   },
   '/inventario': {
     icono: Boxes,
@@ -128,7 +131,7 @@ export const AYUDAS: Record<string, AyudaModulo> = {
       {
         icono: Boxes,
         titulo: 'Revisa existencias',
-        texto: 'Cada tarjeta muestra las piezas por talla. Naranja = pocas piezas, rojo = agotado.',
+        texto: 'Ves el inventario de la escuela activa. Cada tarjeta muestra las piezas por talla. Naranja = pocas piezas, rojo = agotado.',
       },
       {
         icono: PackagePlus,
@@ -162,7 +165,8 @@ export const AYUDAS: Record<string, AyudaModulo> = {
       {
         icono: Plus,
         titulo: 'Nueva compra',
-        texto: 'Elige proveedor y factura, y agrega las prendas con sus piezas por talla y su costo.',
+        texto:
+          'Elige proveedor y factura, y agrega las prendas de la escuela activa con sus piezas por talla y su costo. Para comprar de otra escuela, cámbiala primero en el encabezado.',
       },
       {
         icono: Wallet,

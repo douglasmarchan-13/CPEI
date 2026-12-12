@@ -1,8 +1,8 @@
-import { AlarmClock, CalendarClock, Landmark, PartyPopper } from 'lucide-react'
+import { AlarmClock, Building2, CalendarClock, Landmark, PartyPopper } from 'lucide-react'
 import { useState } from 'react'
 import { BotonFlotante, Segmentado, TarjetaStat, Vacio } from '../../components/ui'
-import { marcarCuenta } from '../../domain/operaciones'
 import { estadoCuenta } from '../../domain/proveedores'
+import { api, seg, textoError } from '../../services/api'
 import { useAviso, useDatos } from '../../store/contextos'
 import { mxn, plural } from '../../utils/formato'
 import { CuentaCard } from './CuentaCard'
@@ -12,7 +12,7 @@ import { NuevaCuentaHoja } from './NuevaCuentaHoja'
 type Filtro = 'pendientes' | 'pagados' | 'todos'
 
 export function ProveedoresPage() {
-  const { datos, actualizar } = useDatos()
+  const { datos, ejecutar } = useDatos()
   const { avisar } = useAviso()
   const [filtro, setFiltro] = useState<Filtro>('pendientes')
   const [detalle, setDetalle] = useState<string | null>(null)
@@ -29,22 +29,37 @@ export function ProveedoresPage() {
     .slice()
     .sort((a, b) => Number(a.pagado) - Number(b.pagado) || new Date(a.vence).getTime() - new Date(b.vence).getTime())
 
-  const pagar = (id: string) => {
+  const marcar = (id: string, pagado: boolean) => ejecutar(() => api.patch(`/cuentas/${seg(id)}/pago`, { pagado }))
+  const pagar = async (id: string) => {
     const c = cuentas.find((x) => x.id === id)
-    actualizar((d) => marcarCuenta(d, id, true))
+    try {
+      await marcar(id, true)
+    } catch (e) {
+      avisar(textoError(e, 'No se pudo registrar el pago'), 'alerta')
+      return
+    }
     setDetalle(null)
     avisar(`Pago a ${c?.proveedor ?? 'proveedor'} registrado`, 'ok', {
       etiqueta: 'Deshacer',
-      hacer: () => actualizar((d) => marcarCuenta(d, id, false)),
+      hacer: () => void marcar(id, false).catch((e) => avisar(textoError(e), 'alerta')),
     })
   }
-  const deshacer = (id: string) => {
-    actualizar((d) => marcarCuenta(d, id, false))
-    setDetalle(null)
+  const deshacer = async (id: string) => {
+    try {
+      await marcar(id, false)
+      setDetalle(null)
+    } catch (e) {
+      avisar(textoError(e, 'No se pudo regresar a pendiente'), 'alerta')
+    }
   }
 
   return (
     <div className="space-y-4 md:space-y-5">
+      {/* Las cuentas por pagar son de la empresa, no de una escuela */}
+      <p className="flex items-center gap-2 rounded-xl bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-600">
+        <Building2 className="size-4 shrink-0" />
+        Cuentas de toda la empresa · todas las escuelas
+      </p>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div className="col-span-2 rounded-2xl bg-navy-700 p-5 text-white shadow-sm">
           <p className="flex items-center gap-1.5 text-xs font-bold tracking-wide text-navy-100 uppercase">

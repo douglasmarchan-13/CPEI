@@ -4,8 +4,10 @@ import { Hoja } from '../../components/Hoja'
 import { BadgeEscuela, IconoPrenda, claseInput } from '../../components/ui'
 import { escuelaDe } from '../../domain/catalogo'
 import { agruparRenglones, estadoPagoCompra, piezasCompra } from '../../domain/compras'
-import { cancelarCompra, faltantesParaCancelar } from '../../domain/operaciones'
+import { faltantesParaCancelar } from '../../domain/operaciones'
 import type { Compra } from '../../domain/tipos'
+import { useAuth } from '../../auth/sesion'
+import { api, seg, textoError } from '../../services/api'
 import { useAviso, useDatos } from '../../store/contextos'
 import { fFecha, mxn2, plural } from '../../utils/formato'
 import { ESTILO_TONO } from '../proveedores/estilos'
@@ -27,7 +29,10 @@ export function DetalleCompraHoja({ compraId, onCerrar }: { compraId: string | n
 }
 
 function Contenido({ compra: c, onCerrar }: { compra: Compra; onCerrar(): void }) {
-  const { datos, actualizar } = useDatos()
+  const { datos, ejecutar } = useDatos()
+  const { usuario } = useAuth()
+  // Cancelar retira mercancía y borra la cuenta por pagar: solo el gerente
+  const puedeCancelar = usuario?.rol === 'gerente'
   const { avisar } = useAviso()
   const [cancelando, setCancelando] = useState(false)
   const [motivo, setMotivo] = useState('')
@@ -35,13 +40,13 @@ function Contenido({ compra: c, onCerrar }: { compra: Compra; onCerrar(): void }
   const faltan = c.cancelada ? [] : faltantesParaCancelar(datos, c.id)
   const piezas = piezasCompra(c)
 
-  const cancelar = () => {
+  const cancelar = async () => {
     try {
-      actualizar((d) => cancelarCompra(d, c.id, motivo))
+      await ejecutar(() => api.post(`/compras/${seg(c.id)}/cancelar`, { motivo }))
       onCerrar()
       avisar(`Compra ${c.id} cancelada: se retiraron ${piezas} ${plural(piezas, 'pieza', 'piezas')} del inventario`, 'alerta')
     } catch (e) {
-      avisar(e instanceof Error ? e.message : 'No se pudo cancelar la compra', 'alerta')
+      avisar(textoError(e, 'No se pudo cancelar la compra'), 'alerta')
     }
   }
 
@@ -116,6 +121,7 @@ function Contenido({ compra: c, onCerrar }: { compra: Compra; onCerrar(): void }
       </div>
 
       {!c.cancelada &&
+        puedeCancelar &&
         (cancelando ? (
           <div className="mt-5 rounded-2xl border-2 border-red-300 bg-red-50 p-4">
             <p className="flex items-center gap-2 font-bold text-red-900">

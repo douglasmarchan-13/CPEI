@@ -1,25 +1,34 @@
 import type { Escuela, EscuelaId, ItemInventario, MetodoPago, Talla, TipoCompra } from './tipos'
 
+/**
+ * Catálogo de la empresa. Los valores de abajo son los de la empresa de prueba
+ * (los usan las pruebas y los datos de ejemplo); al iniciar sesión se reemplazan
+ * con los de la empresa del usuario mediante aplicarCatalogo().
+ */
 export const TIENDA = {
   nombre: 'Uniformes escolares',
   direccion: 'Av. Hidalgo 214, Col. Centro',
   telefono: '442 215 3080',
   rfc: 'RFC: MAVD850312AB4',
-} as const
+}
 
 export const TALLAS: readonly Talla[] = [4, 6, 8, 10, 12, 14]
 
-export const ESCUELAS: readonly Escuela[] = [
+/** Escuelas activas (las que se ofrecen al capturar) */
+export const ESCUELAS: Escuela[] = [
   { id: 'bj', nombre: 'Colegio Benito Juárez', corto: 'Benito Juárez', chip: 'bg-sky-100 text-sky-800', punto: 'bg-sky-500' },
   { id: 'mh', nombre: 'Instituto Miguel Hidalgo', corto: 'Inst. Hidalgo', chip: 'bg-violet-100 text-violet-800', punto: 'bg-violet-500' },
   { id: 'sj', nombre: 'Primaria Sor Juana Inés de la Cruz', corto: 'Sor Juana', chip: 'bg-pink-100 text-pink-800', punto: 'bg-pink-500' },
   { id: 'cv', nombre: 'Colegio Cervantes', corto: 'Cervantes', chip: 'bg-indigo-100 text-indigo-800', punto: 'bg-indigo-500' },
 ]
 
+/** Todas las escuelas, también las desactivadas (para mostrar pedidos viejos) */
+const TODAS_LAS_ESCUELAS: Escuela[] = [...ESCUELAS]
+
 export function escuelaDe(id: EscuelaId): Escuela {
-  const e = ESCUELAS.find((x) => x.id === id)
-  if (!e) throw new Error(`Escuela desconocida: ${id}`)
-  return e
+  const e = TODAS_LAS_ESCUELAS.find((x) => x.id === id)
+  // Una escuela que ya no existe no debe tirar la pantalla
+  return e ?? { id, nombre: id, corto: id, chip: 'bg-slate-100 text-slate-800', punto: 'bg-slate-500' }
 }
 
 export const PRENDAS = {
@@ -70,3 +79,35 @@ export function precioDe(item: Pick<ItemInventario, 'precio' | 'prenda'>, talla:
 
 /** Umbral para la etiqueta "Pocas piezas" */
 export const POCAS_PIEZAS = 3
+
+/* ---------- Catálogo de la empresa (viene de GET /api/datos) ---------- */
+
+export interface CatalogoEmpresa {
+  tienda: { nombre: string; direccion: string; telefono: string; rfc: string }
+  escuelas: (Escuela & { activa?: boolean; pedidosConSaldo?: number })[]
+  prendas: { id: string; nombre: string; aumentoPorTalla: number; activa?: boolean }[]
+}
+
+/** Pedidos con saldo de cada escuela (se muestran en el selector de escuela) */
+export const PEDIDOS_CON_SALDO: Record<EscuelaId, number> = {}
+
+/** Prendas activas de la empresa (para dar de alta artículos) */
+export const PRENDAS_EMPRESA: CatalogoEmpresa['prendas'] = []
+
+/** Cambia el catálogo fijo por el de la empresa con sesión iniciada */
+export function aplicarCatalogo(c: CatalogoEmpresa) {
+  Object.assign(TIENDA, {
+    nombre: c.tienda.nombre,
+    direccion: c.tienda.direccion,
+    telefono: c.tienda.telefono,
+    rfc: c.tienda.rfc,
+  })
+  const soloEscuela = ({ id, nombre, corto, chip, punto }: Escuela) => ({ id, nombre, corto, chip, punto })
+  TODAS_LAS_ESCUELAS.splice(0, TODAS_LAS_ESCUELAS.length, ...c.escuelas.map(soloEscuela))
+  ESCUELAS.splice(0, ESCUELAS.length, ...c.escuelas.filter((e) => e.activa !== false).map(soloEscuela))
+  for (const k of Object.keys(PEDIDOS_CON_SALDO)) delete PEDIDOS_CON_SALDO[k]
+  for (const e of c.escuelas) PEDIDOS_CON_SALDO[e.id] = e.pedidosConSaldo ?? 0
+  for (const k of Object.keys(AUMENTO_POR_TALLA)) delete AUMENTO_POR_TALLA[k]
+  for (const p of c.prendas) AUMENTO_POR_TALLA[p.nombre] = p.aumentoPorTalla
+  PRENDAS_EMPRESA.splice(0, PRENDAS_EMPRESA.length, ...c.prendas.filter((p) => p.activa !== false))
+}

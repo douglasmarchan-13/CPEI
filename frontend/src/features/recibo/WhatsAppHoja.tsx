@@ -2,9 +2,9 @@ import { Copy, Send, Users } from 'lucide-react'
 import { useState } from 'react'
 import { Hoja } from '../../components/Hoja'
 import { claseInput } from '../../components/ui'
-import { actualizarTelefono } from '../../domain/operaciones'
 import type { DatosRecibo } from '../../domain/pedidos'
 import { enlaceWhatsApp, mensajeRecibo } from '../../domain/whatsapp'
+import { api, seg } from '../../services/api'
 import { useAviso, useDatos } from '../../store/contextos'
 import { copiarTexto } from '../../utils/portapapeles'
 import { fHora, fTel, soloDigitos } from '../../utils/formato'
@@ -30,7 +30,7 @@ export function WhatsAppHoja({ recibo, abierta, onCerrar }: { recibo: DatosRecib
 }
 
 function Contenido({ recibo }: { recibo: DatosRecibo }) {
-  const { actualizar } = useDatos()
+  const { ejecutar } = useDatos()
   const { avisar } = useAviso()
   const p = recibo.pedido
   const mensaje = mensajeRecibo(recibo)
@@ -42,7 +42,8 @@ function Contenido({ recibo }: { recibo: DatosRecibo }) {
   const valido = digitos.length === 10
 
   const alEnviar = () => {
-    if (digitos !== p.tel) actualizar((d) => actualizarTelefono(d, p.id, digitos)) // recuerda el número corregido
+    // Recuerda el número corregido (si falla, no impide abrir WhatsApp)
+    if (digitos !== p.tel) ejecutar(() => api.patch(`/pedidos/${seg(p.id)}/telefono`, { tel: digitos })).catch(() => undefined)
     avisar(`Abriendo WhatsApp de ${p.tutor}…`)
   }
 

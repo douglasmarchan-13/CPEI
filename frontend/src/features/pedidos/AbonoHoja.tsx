@@ -4,10 +4,12 @@ import { useNavigate } from 'react-router'
 import { Hoja } from '../../components/Hoja'
 import { NotaTaller, PreguntaLleva, SelectorMetodo } from '../../components/ui'
 import { escuelaDe } from '../../domain/catalogo'
-import { registrarAbono } from '../../domain/operaciones'
+import type { ResultadoAbono } from '../../domain/operaciones'
 import { listasParaEntregar, porSurtir, saldoPedido } from '../../domain/pedidos'
 import type { MetodoPago, Pedido } from '../../domain/tipos'
+import { api, seg, textoError } from '../../services/api'
 import { useAviso, useDatos, useUi } from '../../store/contextos'
+import { useEnvio } from '../../store/useEnvio'
 import { mxn, mxn2, plural, r2 } from '../../utils/formato'
 
 export function AbonoHoja({ pedidoId, onCerrar }: { pedidoId: string | null; onCerrar(): void }) {
@@ -21,7 +23,8 @@ export function AbonoHoja({ pedidoId, onCerrar }: { pedidoId: string | null; onC
 }
 
 function FormularioAbono({ pedido, onCerrar }: { pedido: Pedido; onCerrar(): void }) {
-  const { actualizar } = useDatos()
+  const { ejecutar } = useDatos()
+  const { enviando, enviar } = useEnvio()
   const { setRecibo } = useUi()
   const { avisar } = useAviso()
   const navegar = useNavigate()
@@ -49,23 +52,33 @@ function FormularioAbono({ pedido, onCerrar }: { pedido: Pedido; onCerrar(): voi
 
   const confirmar = () => {
     if (!puedeRegistrar) return
-    const r = actualizar((d) => registrarAbono(d, pedido.id, monto, metodo, seLleva === true))
-    let extra = ''
-    let tipo: 'ok' | 'alerta' = 'ok'
-    if (r.entrega) {
-      extra = `. Liquidado: se entregaron ${r.entrega.piezas} ${plural(r.entrega.piezas, 'prenda', 'prendas')} y se descontaron del inventario`
-      if (r.entrega.faltantes.length) {
-        extra += ` (sin existencia suficiente: ${r.entrega.faltantes.join(', ')})`
-        tipo = 'alerta'
+    void enviar(async () => {
+      let r: ResultadoAbono
+      try {
+        r = await ejecutar(() =>
+          api.post<ResultadoAbono>(`/pedidos/${seg(pedido.id)}/abonos`, { monto, metodo, seLleva: seLleva === true }),
+        )
+      } catch (e) {
+        avisar(textoError(e, 'No se pudo registrar el abono'), 'alerta')
+        return
       }
-    } else if (debePreguntar) {
-      extra = `. Liquidado: ${listas} ${plural(listas, 'prenda apartada', 'prendas apartadas')} por retirar`
-    }
-    if (r.liquidado && enTaller) extra += ` · ${enTaller} en taller`
-    onCerrar()
-    setRecibo({ pedidoId: pedido.id, folio: r.folio })
-    avisar(`Abono de ${mxn2(monto)} registrado · ${r.folio}${extra}`, tipo)
-    navegar('/recibo')
+      let extra = ''
+      let tipo: 'ok' | 'alerta' = 'ok'
+      if (r.entrega) {
+        extra = `. Liquidado: se entregaron ${r.entrega.piezas} ${plural(r.entrega.piezas, 'prenda', 'prendas')} y se descontaron del inventario`
+        if (r.entrega.faltantes.length) {
+          extra += ` (sin existencia suficiente: ${r.entrega.faltantes.join(', ')})`
+          tipo = 'alerta'
+        }
+      } else if (debePreguntar) {
+        extra = `. Liquidado: ${listas} ${plural(listas, 'prenda apartada', 'prendas apartadas')} por retirar`
+      }
+      if (r.liquidado && enTaller) extra += ` · ${enTaller} en taller`
+      onCerrar()
+      setRecibo({ pedidoId: pedido.id, folio: r.folio })
+      avisar(`Abono de ${mxn2(monto)} registrado · ${r.folio}${extra}`, tipo)
+      navegar('/recibo')
+    })
   }
 
   return (
@@ -157,7 +170,7 @@ function FormularioAbono({ pedido, onCerrar }: { pedido: Pedido; onCerrar(): voi
         </button>
         <button
           type="submit"
-          disabled={!puedeRegistrar}
+          disabled={!puedeRegistrar || enviando}
           className="col-span-3 flex h-14 items-center justify-center gap-2 rounded-2xl bg-navy-700 text-lg font-bold text-white hover:bg-navy-800 disabled:cursor-not-allowed disabled:opacity-40"
         >
           <Check className="size-6" />

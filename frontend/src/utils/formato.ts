@@ -65,3 +65,12 @@ export function deInputFecha(v: string): string {
   const [y, m, d] = v.split('-').map(Number)
   return new Date(y, m - 1, d, 10).toISOString()
 }
+
+/** "Douglas Marchan" → "DM" (avatar) */
+export const iniciales = (nombre: string) =>
+  nombre
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase())
+    .join('')

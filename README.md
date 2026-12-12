@@ -9,7 +9,7 @@ proveedores e inventario por tallas, con manejo de varias escuelas.
 | Carpeta | Estado | Descripción |
 | --- | --- | --- |
 | [`frontend/`](frontend/) | ✅ En uso | App web en React + TypeScript (celular, tablet y PC) |
-| [`backend/`](backend/) | ⏳ Pendiente | API para compartir los datos entre dispositivos |
+| [`backend/`](backend/) | ✅ Listo | API en NestJS + PostgreSQL (Supabase) para compartir los datos entre dispositivos |
 
 ## Empezar
 

@@ -5,8 +5,8 @@ import { Hoja } from '../../components/Hoja'
 import { Campo, claseInput } from '../../components/ui'
 import { TALLAS, escuelaDe } from '../../domain/catalogo'
 import { movimientosDe } from '../../domain/inventario'
-import { ajustarInventario } from '../../domain/operaciones'
 import type { ItemInventario, Talla, TipoMovimiento } from '../../domain/tipos'
+import { api, seg, textoError } from '../../services/api'
 import { useAviso, useDatos } from '../../store/contextos'
 import { fFecha, fHora, plural } from '../../utils/formato'
 
@@ -45,7 +45,7 @@ const entero = (s: string) => {
 const MOTIVOS = ['Conteo físico', 'Prenda dañada', 'Merma o extravío', 'Error de captura'] as const
 
 function FormAjuste({ item, onCerrar }: { item: ItemInventario; onCerrar(): void }) {
-  const { actualizar } = useDatos()
+  const { ejecutar } = useDatos()
   const { avisar } = useAviso()
   const [conteo, setConteo] = useState<Record<Talla, string>>(() => {
     const c = vacias()
@@ -59,18 +59,23 @@ function FormAjuste({ item, onCerrar }: { item: ItemInventario; onCerrar(): void
   const diferencias = TALLAS.map((t) => [t, conteo[t] === '' ? 0 : entero(conteo[t]) - item.stock[t]] as const)
   const cambios = diferencias.filter(([, dif]) => dif !== 0).length
 
-  const guardar = () => {
+  const guardar = async () => {
     const err = !cambios ? 'No hay diferencias: cambia la existencia real de alguna talla.' : ''
     setError(err)
     if (err) return
     const texto = detalle.trim() ? `${motivo} · ${detalle.trim()}` : motivo
-    const neto = actualizar((d) =>
-      ajustarInventario(d, {
-        itemId: item.id,
-        motivo: texto,
-        conteo: Object.fromEntries(TALLAS.filter((t) => conteo[t] !== '').map((t) => [t, entero(conteo[t])])),
-      }),
-    )
+    const neto = diferencias.reduce((s, [, dif]) => s + dif, 0)
+    try {
+      await ejecutar(() =>
+        api.post(`/inventario/${seg(item.id)}/ajustes`, {
+          motivo: texto,
+          conteo: Object.fromEntries(TALLAS.filter((t) => conteo[t] !== '').map((t) => [t, entero(conteo[t])])),
+        }),
+      )
+    } catch (e) {
+      setError(textoError(e, 'No se pudo guardar el ajuste'))
+      return
+    }
     onCerrar()
     avisar(`Inventario ajustado (${neto > 0 ? '+' : ''}${neto} ${plural(Math.abs(neto), 'pieza', 'piezas')}) · ${motivo}`, 'alerta')
   }

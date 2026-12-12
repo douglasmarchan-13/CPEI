@@ -1,0 +1,50 @@
+# Render Blueprint: API (NestJS) + frontend (Vite/React estático).
+# En Render: New → Blueprint → elige este repositorio.
+# Las variables con sync: false se piden al crear el Blueprint.
+services:
+  - type: web
+    name: cpei-api
+    runtime: node
+    rootDir: backend
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start:prod
+    healthCheckPath: /api/docs
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_SSL
+        value: "true"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 12h
+      # URL del frontend en Render, ej. https://cpei-web.onrender.com
+      - key: CORS_ORIGIN
+        sync: false
+      - key: APP_URL
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: CORREO_REMITENTE
+        sync: false
+
+  - type: web
+    name: cpei-web
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    # La app usa rutas del navegador (/invitacion/…, /recuperar/…): todas sirven index.html
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # URL de la API en Render, ej. https://cpei-api.onrender.com
+      - key: VITE_API_URL
+        sync: false

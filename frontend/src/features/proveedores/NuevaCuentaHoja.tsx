@@ -3,10 +3,11 @@ import { useState } from 'react'
 import { Hoja } from '../../components/Hoja'
 import { Campo, claseInput } from '../../components/ui'
 import { TIPOS_COMPRA } from '../../domain/catalogo'
-import { agregarCuenta } from '../../domain/operaciones'
 import { nombresDeProveedores } from '../../domain/proveedores'
-import type { TipoCompra } from '../../domain/tipos'
+import type { CuentaPorPagar, TipoCompra } from '../../domain/tipos'
+import { api, textoError } from '../../services/api'
 import { useAviso, useDatos } from '../../store/contextos'
+import { useEnvio } from '../../store/useEnvio'
 import { DIA_MS, aInputFecha, deInputFecha, mxn, r2, soloDigitos } from '../../utils/formato'
 import { ICONO_TIPO } from './estilos'
 
@@ -21,7 +22,8 @@ export function NuevaCuentaHoja({ abierta, onCerrar, onCreada }: { abierta: bool
 }
 
 function Formulario({ onCerrar, onCreada }: { onCerrar(): void; onCreada(id: string): void }) {
-  const { datos, actualizar } = useDatos()
+  const { datos, ejecutar } = useDatos()
+  const { enviando, enviar } = useEnvio()
   const { avisar } = useAviso()
   const nombres = nombresDeProveedores(datos.proveedores)
 
@@ -64,21 +66,29 @@ function Formulario({ onCerrar, onCreada }: { onCerrar(): void; onCreada(id: str
     setError(err)
     if (err) return
 
-    const cuenta = actualizar((d) =>
-      agregarCuenta(d, {
-        proveedor: nombre,
-        tipo,
-        concepto,
-        factura,
-        monto,
-        compra: compra ? deInputFecha(compra) : new Date().toISOString(),
-        vence: deInputFecha(vence),
-        notas,
-        info: esNuevo ? { contacto: contacto.trim(), tel: telefono } : undefined,
-      }),
-    )
-    onCerrar()
-    avisar(`Cuenta de ${mxn(monto)} con ${nombre} agregada`, 'ok', { etiqueta: 'Ver', hacer: () => onCreada(cuenta.id) })
+    void enviar(async () => {
+      let cuenta: CuentaPorPagar
+      try {
+        cuenta = await ejecutar(() =>
+          api.post<CuentaPorPagar>('/cuentas', {
+            proveedor: nombre,
+            tipo,
+            concepto,
+            factura,
+            monto,
+            compra: compra ? deInputFecha(compra) : new Date().toISOString(),
+            vence: deInputFecha(vence),
+            notas,
+            info: esNuevo ? { contacto: contacto.trim(), tel: telefono } : undefined,
+          }),
+        )
+      } catch (e) {
+        setError(textoError(e, 'No se pudo guardar la cuenta'))
+        return
+      }
+      onCerrar()
+      avisar(`Cuenta de ${mxn(monto)} con ${nombre} agregada`, 'ok', { etiqueta: 'Ver', hacer: () => onCreada(cuenta.id) })
+    })
   }
 
   return (
@@ -220,6 +230,7 @@ function Formulario({ onCerrar, onCreada }: { onCerrar(): void; onCreada(id: str
         <button
           type="button"
           onClick={guardar}
+          disabled={enviando}
           className="col-span-3 flex h-14 items-center justify-center gap-2 rounded-2xl bg-navy-700 text-lg font-bold text-white hover:bg-navy-800"
         >
           <Save className="size-5" />

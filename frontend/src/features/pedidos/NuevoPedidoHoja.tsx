@@ -3,16 +3,19 @@ import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Hoja } from '../../components/Hoja'
 import { Campo, IconoPrenda, NotaTaller, PreguntaLleva, SelectorMetodo, claseInput } from '../../components/ui'
-import { ESCUELAS, GRADOS, PARENTESCOS, TALLAS, precioDe } from '../../domain/catalogo'
+import { GRADOS, PARENTESCOS, TALLAS, precioDe } from '../../domain/catalogo'
+import { SubtituloEscuela } from '../escuela/CambiarEscuela'
 import { disponible } from '../../domain/inventario'
-import { crearPedido, planearLineas, type LineaNueva } from '../../domain/operaciones'
-import type { EscuelaId, MetodoPago, Talla } from '../../domain/tipos'
-import { useAviso, useDatos, useUi } from '../../store/contextos'
+import { planearLineas, type LineaNueva, type ResultadoPedido } from '../../domain/operaciones'
+import type { MetodoPago, Talla } from '../../domain/tipos'
+import { api, textoError } from '../../services/api'
+import { useAviso, useDatos, useEscuela, useUi } from '../../store/contextos'
+import { useEnvio } from '../../store/useEnvio'
 import { mxn, mxn2, plural, r2, soloDigitos } from '../../utils/formato'
 
 export function NuevoPedidoHoja({ abierta, onCerrar }: { abierta: boolean; onCerrar(): void }) {
   return (
-    <Hoja abierta={abierta} onCerrar={onCerrar} titulo="Nuevo pedido" ancho="lg">
+    <Hoja abierta={abierta} onCerrar={onCerrar} titulo="Nuevo pedido" ancho="lg" subtitulo={<SubtituloEscuela />}>
       {abierta && <FormularioPedido onCerrar={onCerrar} />}
     </Hoja>
   )
@@ -28,7 +31,8 @@ function Paso({ n, titulo }: { n: number; titulo: string }) {
 }
 
 function FormularioPedido({ onCerrar }: { onCerrar(): void }) {
-  const { datos, actualizar } = useDatos()
+  const { datos, ejecutar } = useDatos()
+  const { enviando, enviar } = useEnvio()
   const ui = useUi()
   const { avisar } = useAviso()
   const navegar = useNavigate()
@@ -38,7 +42,8 @@ function FormularioPedido({ onCerrar }: { onCerrar(): void }) {
   const [tutor, setTutor] = useState('')
   const [parentesco, setParentesco] = useState<string>('Mamá')
   const [tel, setTel] = useState('')
-  const [escuela, setEscuela] = useState<EscuelaId>(ui.escuela === 'todas' ? 'bj' : ui.escuela)
+  // Siempre la escuela activa (se cambia desde el encabezado, con la hoja cerrada)
+  const { escuela } = useEscuela()
   const [lineas, setLineas] = useState<LineaNueva[]>([])
   const [prendaSel, setPrendaSel] = useState<string | null>(null)
   const [talla, setTalla] = useState<Talla | null>(null)
@@ -62,16 +67,6 @@ function FormularioPedido({ onCerrar }: { onCerrar(): void }) {
   const enTaller = planeadas.reduce((s, l) => s + l.enTaller, 0)
   const enTienda = planeadas.reduce((s, l) => s + l.cantidad - l.enTaller, 0)
   const pagaTodo = total > 0 && anticipo >= total
-
-  const cambiarEscuela = (id: EscuelaId) => {
-    if (id === escuela) return
-    if (lineas.length) avisar('Cambiaste de escuela: se quitaron las prendas agregadas.', 'alerta')
-    setEscuela(id)
-    setLineas([])
-    setPrendaSel(null)
-    setTalla(null)
-    setCantidad(1)
-  }
 
   const agregar = () => {
     if (!sel || talla == null) return
@@ -103,30 +98,48 @@ function FormularioPedido({ onCerrar }: { onCerrar(): void }) {
     setError(err)
     if (err) return
 
-    const r = actualizar((d) =>
-      crearPedido(d, { alumno, tutor, parentesco, tel: telefono, escuela, grado, lineas, anticipo, metodo, seLleva: seLleva === true }),
-    )
-    onCerrar()
-    if (ui.escuela !== 'todas' && ui.escuela !== escuela) ui.setEscuela('todas')
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-    avisar(
-      `Pedido ${r.pedidoId} de ${alumno.trim()} creado${r.porSurtir ? ` · ${r.porSurtir} ${plural(r.porSurtir, 'pieza', 'piezas')} por surtir en taller` : ''}`,
-      'ok',
-      r.folio
-        ? {
-            etiqueta: 'Ver recibo',
-            hacer: () => {
-              ui.setRecibo({ pedidoId: r.pedidoId, folio: r.folio as string })
-              navegar('/recibo')
-            },
-          }
-        : undefined,
-    )
+    void enviar(async () => {
+      let r: ResultadoPedido
+      try {
+        r = await ejecutar(() =>
+          api.post<ResultadoPedido>('/pedidos', {
+            alumno,
+            tutor,
+            parentesco,
+            tel: telefono,
+            escuela,
+            grado,
+            lineas,
+            anticipo,
+            metodo,
+            seLleva: seLleva === true,
+          }),
+        )
+      } catch (e) {
+        setError(textoError(e, 'No se pudo guardar el pedido'))
+        return
+      }
+      onCerrar()
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+      avisar(
+        `Pedido ${r.pedidoId} de ${alumno.trim()} creado${r.porSurtir ? ` · ${r.porSurtir} ${plural(r.porSurtir, 'pieza', 'piezas')} por surtir en taller` : ''}`,
+        'ok',
+        r.folio
+          ? {
+              etiqueta: 'Ver recibo',
+              hacer: () => {
+                ui.setRecibo({ pedidoId: r.pedidoId, folio: r.folio as string })
+                navegar('/recibo')
+              },
+            }
+          : undefined,
+      )
+    })
   }
 
   return (
     <div className="md:grid md:grid-cols-2 md:gap-x-6">
-      {/* ===== Columna 1: alumno y escuela ===== */}
+      {/* ===== Columna 1: alumno y tutor ===== */}
       <div>
         <Paso n={1} titulo="Alumno y tutor" />
         <div className="space-y-3">
@@ -180,26 +193,11 @@ function FormularioPedido({ onCerrar }: { onCerrar(): void }) {
             />
           </Campo>
         </div>
-
-        <Paso n={2} titulo="Escuela" />
-        <div className="grid grid-cols-2 gap-2">
-          {ESCUELAS.map((e) => (
-            <button
-              key={e.id}
-              type="button"
-              onClick={() => cambiarEscuela(e.id)}
-              className={`flex h-14 items-center gap-2 rounded-xl border-2 px-3 text-left text-sm font-bold ${escuela === e.id ? 'border-navy-600 bg-navy-50 text-navy-700' : 'border-slate-200 text-slate-700 hover:border-slate-300'}`}
-            >
-              <span className={`size-3 shrink-0 rounded-full ${e.punto}`} />
-              <span className="leading-tight">{e.corto}</span>
-            </button>
-          ))}
-        </div>
       </div>
 
       {/* ===== Columna 2: prendas y resumen ===== */}
       <div>
-        <Paso n={3} titulo="Prendas" />
+        <Paso n={2} titulo="Prendas" />
         <p className="mb-1.5 text-sm font-bold text-slate-700">Elige la prenda</p>
         <div className="space-y-2">
           {inventario.map((i) => (
@@ -353,7 +351,7 @@ function FormularioPedido({ onCerrar }: { onCerrar(): void }) {
           )}
         </div>
 
-        <Paso n={4} titulo="Anticipo (opcional)" />
+        <Paso n={3} titulo="Anticipo (opcional)" />
         <div className="relative">
           <span className="absolute top-1/2 left-4 -translate-y-1/2 text-2xl font-bold text-slate-400">$</span>
           <input
@@ -420,10 +418,11 @@ function FormularioPedido({ onCerrar }: { onCerrar(): void }) {
           <button
             type="button"
             onClick={guardar}
-            className="col-span-3 flex h-14 items-center justify-center gap-2 rounded-2xl bg-navy-700 text-lg font-bold text-white hover:bg-navy-800"
+            disabled={enviando}
+            className="col-span-3 flex h-14 items-center justify-center gap-2 rounded-2xl bg-navy-700 text-lg font-bold text-white hover:bg-navy-800 disabled:opacity-60"
           >
             <Save className="size-5" />
-            Guardar pedido
+            {enviando ? 'Guardando…' : 'Guardar pedido'}
           </button>
         </div>
       </div>
