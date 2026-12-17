@@ -7,6 +7,7 @@ const ms = (f: Date) => f.getTime()
 export function mapPedido(p: Pedido) {
   return {
     id: p.folio,
+    clienteId: p.clienteId,
     alumno: p.alumno,
     tutor: p.tutor,
     parentesco: p.parentesco,

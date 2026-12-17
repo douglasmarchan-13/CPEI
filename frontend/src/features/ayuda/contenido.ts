@@ -5,6 +5,7 @@
 import {
   Ban,
   Boxes,
+  Calculator,
   CircleDollarSign,
   Filter,
   HandCoins,
@@ -184,5 +185,36 @@ export const AYUDAS: Record<string, AyudaModulo> = {
         texto: 'Solo si se capturó por error: retira la mercancía del inventario.',
       },
     ],
+  },
+  '/caja': {
+    icono: Calculator,
+    titulo: 'Cómo cerrar la caja',
+    subtitulo: 'Corte al terminar tu turno',
+    pasos: [
+      {
+        icono: History,
+        titulo: 'Revisa tu turno',
+        texto:
+          'Arriba ves lo cobrado desde el último corte (efectivo, transferencias y tarjeta), los pedidos nuevos y los movimientos de inventario: compras, llegadas del taller, ajustes y entregas.',
+      },
+      {
+        icono: Wallet,
+        titulo: 'Cuenta el dinero',
+        texto:
+          'Toca “Cerrar caja”. Anota las salidas de efectivo (gastos), cuenta el efectivo con todo y fondo, y escribe lo que dicen la app del banco y la terminal. El sistema te dice si cuadra, falta o sobra.',
+      },
+      {
+        icono: Boxes,
+        titulo: 'Inventario',
+        texto: 'Si llegó mercancía, se dañó algo o hubo un cambio que no registraste, escríbelo en el paso de Inventario.',
+      },
+      {
+        icono: Printer,
+        titulo: 'Entrega el corte',
+        texto:
+          'Indica cuánto efectivo dejas de fondo para el siguiente turno; el resto se entrega. El corte se puede imprimir y firmar. El siguiente turno empieza donde terminó tu corte.',
+      },
+    ],
+    consejo: 'Si no cuadra, explica la diferencia en Observaciones: es obligatorio para poder cerrar.',
   },
 }

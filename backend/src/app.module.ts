@@ -7,6 +7,8 @@ import { CONFIGURACION, leerConfiguracion, type Configuracion } from './config'
 import { ENTIDADES } from './database/entities'
 import { AdminModule } from './modules/admin/admin.module'
 import { AuthModule } from './modules/auth/auth.module'
+import { CajaModule } from './modules/caja/caja.module'
+import { ClientesModule } from './modules/clientes/clientes.module'
 import { CatalogoModule } from './modules/catalogo/catalogo.module'
 import { CorreoModule } from './modules/correo/correo.module'
 import { ComprasModule } from './modules/compras/compras.module'
@@ -52,8 +54,10 @@ class ConfiguracionModule {}
     CatalogoModule,
     InventarioModule,
     PedidosModule,
+    ClientesModule,
     ProveedoresModule,
     ComprasModule,
+    CajaModule,
     DatosModule,
     InvitacionesModule,
     AdminModule,

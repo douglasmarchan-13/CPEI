@@ -39,7 +39,7 @@ export class InventarioController {
     return this.inventario.kardexDe(s, clave, f)
   }
 
-  @Roles('gerente')
+  /** Alta de artículo: gerente y vendedor */
   @Post()
   crear(@SesionActual() s: Sesion, @Body() dto: CrearItemDto) {
     return this.inventario.crear(s, dto)

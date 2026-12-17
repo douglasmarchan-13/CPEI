@@ -25,6 +25,7 @@ create extension if not exists pgcrypto with schema extensions;
 -- ---------------------------------------------------------------------
 -- Limpieza (orden inverso a las dependencias)
 -- ---------------------------------------------------------------------
+drop table if exists cortes_caja cascade;
 drop table if exists recuperaciones cascade;
 drop table if exists password_resets cascade;
 drop table if exists invitaciones cascade;
@@ -37,6 +38,7 @@ drop table if exists entregas cascade;
 drop table if exists abonos cascade;
 drop table if exists pedido_items cascade;
 drop table if exists pedidos cascade;
+drop table if exists clientes cascade;
 drop table if exists movimientos_inventario cascade;
 drop table if exists existencias cascade;
 drop table if exists inventario_items cascade;
@@ -157,7 +159,7 @@ comment on table recuperaciones is 'Enlaces para restablecer la contraseña por 
 -- Folios consecutivos por empresa (pedido P-1041, recibo R-1202, compra C-0001…)
 create table contadores (
   empresa_id  uuid not null references empresas (id) on delete cascade,
-  clave       text not null check (clave in ('pedido', 'recibo', 'entrega', 'compra', 'cuenta', 'item')),
+  clave       text not null check (clave in ('pedido', 'recibo', 'entrega', 'compra', 'cuenta', 'item', 'corte')),
   siguiente   bigint not null check (siguiente > 0),
   primary key (empresa_id, clave)
 );
@@ -273,6 +275,20 @@ create index movimientos_empresa_idx on movimientos_inventario (empresa_id, fech
 -- PEDIDOS, ABONOS Y ENTREGAS
 -- =====================================================================
 
+-- Quien encarga los pedidos; se identifica por su WhatsApp
+create table clientes (
+  id              uuid primary key default gen_random_uuid(),
+  empresa_id      uuid not null references empresas (id) on delete cascade,
+  nombre          text not null default '',
+  parentesco      text not null default '',
+  tel             text not null default '' check (tel = '' or tel ~ '^[0-9]{10}$'),
+  creado_en       timestamptz not null default now(),
+  actualizado_en  timestamptz not null default now()
+);
+create unique index clientes_tel_uq on clientes (empresa_id, tel) where tel <> '';
+create index clientes_empresa_idx on clientes (empresa_id, nombre);
+comment on table clientes is 'Quien encarga los pedidos (papá, mamá, tutor); se identifica por su WhatsApp';
+
 create table pedidos (
   id              uuid primary key default gen_random_uuid(),
   empresa_id      uuid not null references empresas (id) on delete cascade,
@@ -286,6 +302,7 @@ create table pedidos (
   grado           text not null default '',
   fecha           timestamptz not null default now(),
   usuario_id      uuid references usuarios (id) on delete set null,
+  cliente_id      uuid references clientes (id) on delete set null,
   creado_en       timestamptz not null default now(),
   actualizado_en  timestamptz not null default now(),
   unique (empresa_id, folio),
@@ -293,6 +310,7 @@ create table pedidos (
 );
 create index pedidos_empresa_fecha_idx on pedidos (empresa_id, fecha desc);
 create index pedidos_escuela_idx on pedidos (escuela_id);
+create index pedidos_cliente_idx on pedidos (cliente_id, fecha desc);
 -- Dashboard del gerente filtrado por vendedor
 create index pedidos_empresa_usuario_fecha_idx on pedidos (empresa_id, usuario_id, fecha desc);
 comment on column pedidos.usuario_id is 'Vendedor que levantó el pedido';
@@ -444,6 +462,51 @@ create table compra_renglones (
 create index compra_renglones_compra_idx on compra_renglones (compra_id);
 
 -- =====================================================================
+-- CIERRE (CORTE) DE CAJA
+-- =====================================================================
+
+-- Al terminar su turno, la vendedora cuenta el dinero y el sistema lo compara
+-- con lo cobrado. Cada corte empieza donde terminó el anterior.
+create table cortes_caja (
+  id                       uuid primary key default gen_random_uuid(),
+  empresa_id               uuid not null references empresas (id) on delete cascade,
+  folio                    text not null,
+  turno                    text not null default '',
+  -- Periodo que cubre: [desde, hasta)
+  desde                    timestamptz not null,
+  hasta                    timestamptz not null,
+  usuario_id               uuid references usuarios (id) on delete set null,
+  usuario_nombre           text not null,
+  fondo_inicial            numeric(12, 2) not null default 0 check (fondo_inicial >= 0),
+  -- Lo que dice el sistema
+  esperado_efectivo        numeric(12, 2) not null,
+  esperado_transferencia   numeric(12, 2) not null default 0,
+  esperado_tarjeta         numeric(12, 2) not null default 0,
+  -- Lo que contó la vendedora
+  declarado_efectivo       numeric(12, 2) not null check (declarado_efectivo >= 0),
+  declarado_transferencia  numeric(12, 2) not null default 0 check (declarado_transferencia >= 0),
+  declarado_tarjeta        numeric(12, 2) not null default 0 check (declarado_tarjeta >= 0),
+  -- Gastos o pagos hechos con el efectivo de la caja: [{ "concepto": "…", "monto": 120 }]
+  salidas                  jsonb not null default '[]'::jsonb,
+  total_salidas            numeric(12, 2) not null default 0 check (total_salidas >= 0),
+  -- Efectivo que se queda en la caja para el siguiente turno; el resto se entrega
+  fondo_siguiente          numeric(12, 2) not null default 0 check (fondo_siguiente >= 0),
+  retiro                   numeric(12, 2) not null default 0 check (retiro >= 0),
+  diferencia_efectivo      numeric(12, 2) not null,
+  -- Cambios de inventario que la vendedora reporta (mercancía recibida, mermas…)
+  notas_inventario         text not null default '',
+  observaciones            text not null default '',
+  -- Foto de ventas, cobros y movimientos del periodo, tal como estaban al cerrar
+  resumen                  jsonb not null,
+  creado_en                timestamptz not null default now(),
+  unique (empresa_id, folio),
+  check (hasta > desde),
+  check (fondo_siguiente <= declarado_efectivo)
+);
+create index cortes_caja_empresa_idx on cortes_caja (empresa_id, hasta desc);
+comment on table cortes_caja is 'Cierre de caja de cada turno: dinero contado contra lo que dice el sistema';
+
+-- =====================================================================
 -- TRIGGERS DE actualizado_en
 -- =====================================================================
 
@@ -453,7 +516,7 @@ declare
 begin
   foreach t in array array[
     'empresas', 'usuarios', 'escuelas', 'prendas', 'inventario_items',
-    'pedidos', 'proveedores', 'cuentas_por_pagar'
+    'clientes', 'pedidos', 'proveedores', 'cuentas_por_pagar'
   ] loop
     execute format(
       'create trigger %I_actualizado_en before update on %I for each row execute function tocar_actualizado_en()',
@@ -473,9 +536,9 @@ declare
 begin
   foreach t in array array[
     'empresas', 'usuarios', 'contadores', 'escuelas', 'prendas', 'inventario_items',
-    'existencias', 'movimientos_inventario', 'pedidos', 'pedido_items', 'abonos',
+    'existencias', 'movimientos_inventario', 'clientes', 'pedidos', 'pedido_items', 'abonos',
     'entregas', 'entrega_items', 'proveedores', 'cuentas_por_pagar', 'compras',
-    'compra_renglones', 'invitaciones', 'password_resets', 'recuperaciones'
+    'compra_renglones', 'invitaciones', 'password_resets', 'recuperaciones', 'cortes_caja'
   ] loop
     execute format('alter table %I enable row level security', t);
     if exists (select 1 from pg_roles where rolname = 'anon') then

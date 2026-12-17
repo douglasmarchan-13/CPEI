@@ -9,6 +9,8 @@ import { CambiarPasswordPage } from './features/auth/CambiarPasswordPage'
 import { InvitacionPage } from './features/auth/InvitacionPage'
 import { LoginPage } from './features/auth/LoginPage'
 import { NuevaPasswordPage, RecuperarPage } from './features/auth/RecuperarPage'
+import { CajaPage } from './features/caja/CajaPage'
+import { ClientesPage } from './features/clientes/ClientesPage'
 import { CatalogoPage } from './features/catalogo/CatalogoPage'
 import { ComprasPage } from './features/compras/ComprasPage'
 import { DashboardPage } from './features/dashboard/DashboardPage'
@@ -31,8 +33,9 @@ function Inicio() {
  * - Públicas: /login, /recuperar, /invitacion/:token
  * - Cualquier sesión: /cambiar-password (obligatoria con contraseña temporal)
  * - super_admin: /admin (panel separado, sin la operación de ventas)
- * - gerente y vendedor: pedidos, recibo, proveedores, inventario, compras
- * - solo gerente: /dashboard, /usuarios, /catalogo
+ * - gerente y vendedor: pedidos, recibo, proveedores, inventario, compras, caja, clientes, catálogo
+ *   (el vendedor da de alta prendas y artículos; escuelas, solo el gerente)
+ * - solo gerente: /dashboard, /usuarios
  */
 export default function App() {
   return (
@@ -71,7 +74,9 @@ export default function App() {
               <Route path="/compras" element={<ComprasPage />} />
               <Route path="/dashboard" element={<SoloGerente pagina={<DashboardPage />} />} />
               <Route path="/usuarios" element={<SoloGerente pagina={<UsuariosPage />} />} />
-              <Route path="/catalogo" element={<SoloGerente pagina={<CatalogoPage />} />} />
+              <Route path="/caja" element={<CajaPage />} />
+              <Route path="/clientes" element={<ClientesPage />} />
+              <Route path="/catalogo" element={<CatalogoPage />} />
             </Route>
 
             <Route path="*" element={<Inicio />} />

@@ -1,5 +1,6 @@
 import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, OneToMany, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm'
 import { Abono } from './abono.entity'
+import { Cliente } from './cliente.entity'
 import { Entrega } from './entrega.entity'
 import { Escuela } from './escuela.entity'
 import { PedidoItem } from './pedido-item.entity'
@@ -44,6 +45,14 @@ export class Pedido {
 
   @Column('uuid', { name: 'usuario_id', nullable: true })
   usuarioId: string | null
+
+  /** Quien encargó el pedido */
+  @Column('uuid', { name: 'cliente_id', nullable: true })
+  clienteId: string | null
+
+  @ManyToOne(() => Cliente, (c) => c.pedidos)
+  @JoinColumn({ name: 'cliente_id' })
+  cliente: Cliente | null
 
   @OneToMany(() => PedidoItem, (i) => i.pedido)
   items: PedidoItem[]

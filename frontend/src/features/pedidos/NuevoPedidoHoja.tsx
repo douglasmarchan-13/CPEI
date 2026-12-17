@@ -1,9 +1,10 @@
-import { Info, Package, Plus, Save, Scissors, Trash2 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { Info, Package, Plus, Save, Scissors, Trash2, UserRound } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Hoja } from '../../components/Hoja'
-import { Campo, IconoPrenda, NotaTaller, PreguntaLleva, SelectorMetodo, claseInput } from '../../components/ui'
-import { GRADOS, PARENTESCOS, TALLAS, precioDe } from '../../domain/catalogo'
+import { BadgeEscuela, Campo, IconoPrenda, NotaTaller, PreguntaLleva, SelectorMetodo, claseInput } from '../../components/ui'
+import { GRADOS, PARENTESCOS, TALLAS, escuelaDe, precioDe } from '../../domain/catalogo'
+import type { Cliente } from '../../domain/clientes'
 import { SubtituloEscuela } from '../escuela/CambiarEscuela'
 import { disponible } from '../../domain/inventario'
 import { planearLineas, type LineaNueva, type ResultadoPedido } from '../../domain/operaciones'
@@ -42,6 +43,34 @@ function FormularioPedido({ onCerrar }: { onCerrar(): void }) {
   const [tutor, setTutor] = useState('')
   const [parentesco, setParentesco] = useState<string>('Mamá')
   const [tel, setTel] = useState('')
+  // Cliente que ya tiene ese WhatsApp (se busca al completar los 10 dígitos)
+  const [cliente, setCliente] = useState<Cliente | null>(null)
+  const telLimpio = soloDigitos(tel)
+  useEffect(() => {
+    setCliente(null)
+    if (telLimpio.length !== 10) return
+    let vigente = true
+    api
+      .get<Cliente | null>(`/clientes/telefono/${telLimpio}`)
+      .then((c) => {
+        if (!vigente || !c) return
+        setCliente(c)
+        if (c.nombre) setTutor((t) => t.trim() || c.nombre)
+        if (c.parentesco) setParentesco(c.parentesco)
+        // Con un solo alumno, se llena solo
+        const a = c.alumnos.length === 1 ? c.alumnos[0] : null
+        if (a) {
+          setAlumno((x) => x.trim() || a.nombre)
+          setGrado(a.grado || '1° primaria')
+        }
+      })
+      .catch(() => {
+        // Sin conexión o error: se captura a mano, el pedido igual liga al cliente
+      })
+    return () => {
+      vigente = false
+    }
+  }, [telLimpio])
   // Siempre la escuela activa (se cambia desde el encabezado, con la hoja cerrada)
   const { escuela } = useEscuela()
   const [lineas, setLineas] = useState<LineaNueva[]>([])
@@ -141,8 +170,45 @@ function FormularioPedido({ onCerrar }: { onCerrar(): void }) {
     <div className="md:grid md:grid-cols-2 md:gap-x-6">
       {/* ===== Columna 1: alumno y tutor ===== */}
       <div>
-        <Paso n={1} titulo="Alumno y tutor" />
+        <Paso n={1} titulo="Cliente y alumno" />
         <div className="space-y-3">
+          <Campo etiqueta="WhatsApp (10 dígitos)">
+            <input
+              className={claseInput}
+              type="tel"
+              inputMode="numeric"
+              maxLength={14}
+              value={tel}
+              onChange={(e) => setTel(e.target.value)}
+              placeholder="442 123 4567"
+              autoFocus
+            />
+          </Campo>
+          {cliente && (
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3 text-sm">
+              <p className="flex items-center gap-2 font-bold text-emerald-800">
+                <UserRound className="size-4" /> Cliente registrado · {cliente.pedidos} {plural(cliente.pedidos, 'pedido', 'pedidos')}
+                {cliente.saldo > 0 && <span className="text-red-600">· debe {mxn(cliente.saldo)}</span>}
+              </p>
+              {cliente.alumnos.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {cliente.alumnos.map((a) => (
+                    <button
+                      key={a.nombre}
+                      type="button"
+                      onClick={() => {
+                        setAlumno(a.nombre)
+                        if (a.grado) setGrado(a.grado)
+                      }}
+                      className={`flex h-10 items-center gap-1.5 rounded-full border-2 bg-white px-3 font-semibold ${alumno.trim() === a.nombre ? 'border-navy-600 text-navy-800' : 'border-slate-200 text-slate-700 hover:border-slate-300'}`}
+                    >
+                      <BadgeEscuela escuela={escuelaDe(a.escuela)} /> {a.nombre}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
           <Campo etiqueta="Nombre del alumno(a)">
             <input
               className={claseInput}
@@ -150,7 +216,6 @@ function FormularioPedido({ onCerrar }: { onCerrar(): void }) {
               onChange={(e) => setAlumno(e.target.value)}
               placeholder="Ej. Andrea Pérez Gómez"
               autoComplete="off"
-              autoFocus
             />
           </Campo>
           <Campo etiqueta="Grado">
@@ -181,17 +246,6 @@ function FormularioPedido({ onCerrar }: { onCerrar(): void }) {
               </button>
             ))}
           </div>
-          <Campo etiqueta="WhatsApp (10 dígitos)">
-            <input
-              className={claseInput}
-              type="tel"
-              inputMode="numeric"
-              maxLength={14}
-              value={tel}
-              onChange={(e) => setTel(e.target.value)}
-              placeholder="442 123 4567"
-            />
-          </Campo>
         </div>
       </div>
 

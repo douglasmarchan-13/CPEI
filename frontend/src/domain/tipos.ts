@@ -57,6 +57,8 @@ export interface Entrega {
 
 export interface Pedido {
   id: string
+  /** Cliente (quien encarga) al que pertenece */
+  clienteId?: string | null
   alumno: string
   tutor: string
   parentesco: string

@@ -4,7 +4,9 @@ import { AYUDAS } from '../features/ayuda/contenido'
 import { BotonEscuela, CambiarEscuelaHoja } from '../features/escuela/CambiarEscuela'
 import {
   Boxes,
+  Calculator,
   ChartColumn,
+  Contact,
   CircleHelp,
   KeyRound,
   LogOut,
@@ -49,11 +51,16 @@ function Aviso({ s, className = '' }: { s: Seccion; className?: string }) {
   )
 }
 
-/** Solo el gerente: métricas, usuarios y catálogo */
+/** En el menú: caja, clientes y catálogo (todos); métricas y usuarios (solo gerente) */
+const CAJA: Seccion = { ruta: '/caja', etiqueta: 'Caja', titulo: 'Cierre de caja', icono: Calculator }
+const CLIENTES: Seccion = { ruta: '/clientes', etiqueta: 'Clientes', titulo: 'Clientes y alumnos', icono: Contact }
+const CATALOGO: Seccion = { ruta: '/catalogo', etiqueta: 'Catálogo', titulo: 'Escuelas y artículos', icono: School }
 const SECCIONES_GERENTE: Seccion[] = [
   { ruta: '/dashboard', etiqueta: 'Dashboard', titulo: 'Ventas por vendedor', icono: ChartColumn },
   { ruta: '/usuarios', etiqueta: 'Usuarios', titulo: 'Usuarios de la tienda', icono: UserCog },
-  { ruta: '/catalogo', etiqueta: 'Catálogo', titulo: 'Escuelas y artículos', icono: School },
+  CAJA,
+  CLIENTES,
+  CATALOGO,
 ]
 
 /**
@@ -99,7 +106,7 @@ export function Layout() {
     },
     { ruta: '/compras', etiqueta: 'Compras', titulo: 'Compras de mercancía', icono: ShoppingCart },
   ]
-  const gerencia = esGerente ? SECCIONES_GERENTE : []
+  const gerencia = esGerente ? SECCIONES_GERENTE : [CAJA, CLIENTES, CATALOGO]
   const actual = [...secciones, ...gerencia].find((s) => pathname.startsWith(s.ruta)) ?? secciones[0]
 
   /* ----- Ayuda del módulo: solo se abre con el botón "?" ----- */
@@ -145,7 +152,9 @@ export function Layout() {
           {secciones.map(enlaceLateral)}
           {gerencia.length > 0 && (
             <>
-              <p className="mt-4 mb-1 hidden px-4 text-[11px] font-bold tracking-wide text-navy-300 uppercase lg:block">Gerencia</p>
+              <p className="mt-4 mb-1 hidden px-4 text-[11px] font-bold tracking-wide text-navy-300 uppercase lg:block">
+                {esGerente ? 'Gerencia' : 'Más'}
+              </p>
               <div className="my-2 border-t border-white/10 lg:hidden" />
               {gerencia.map(enlaceLateral)}
             </>

@@ -6,6 +6,7 @@ import type { Sesion } from '../../common/sesion'
 import { Abono, Empresa, Entrega, EntregaItem, InventarioItem, Pedido, PedidoItem } from '../../database/entities'
 import { siguienteFolio } from '../../database/folios'
 import { CatalogoService } from '../catalogo/catalogo.service'
+import { clienteDelPedido } from '../clientes/clientes.service'
 import { KardexService } from '../inventario/kardex.service'
 import type {
   AbonoDto,
@@ -99,8 +100,10 @@ export class PedidosService {
       const anticipo = r2(dto.anticipo ?? 0)
       if (anticipo > total) throw new BadRequestException('El anticipo no puede ser mayor al total del pedido')
 
+      const cliente = await clienteDelPedido(m, s.empresaId, { nombre: dto.tutor, parentesco: dto.parentesco, tel: dto.tel })
       const pedido = await m.save(
         m.create(Pedido, {
+          clienteId: cliente.id,
           empresaId: s.empresaId,
           folio: await siguienteFolio(m, s.empresaId, 'pedido'),
           alumno: dto.alumno.trim(),
@@ -153,8 +156,13 @@ export class PedidosService {
   }
 
   async actualizarTelefono(s: Sesion, folio: string, tel: string) {
-    const res = await this.db.getRepository(Pedido).update({ empresaId: s.empresaId, folio }, { tel })
-    if (!res.affected) throw new NotFoundException(`No existe el pedido ${folio}`)
+    await this.db.transaction(async (m) => {
+      const p = await m.findOneBy(Pedido, { empresaId: s.empresaId, folio })
+      if (!p) throw new NotFoundException(`No existe el pedido ${folio}`)
+      // El pedido pasa al cliente con ese WhatsApp (se crea si no existe)
+      const cliente = await clienteDelPedido(m, s.empresaId, { nombre: p.tutor, parentesco: p.parentesco, tel }, false)
+      await m.update(Pedido, { id: p.id }, { tel, clienteId: cliente.id })
+    })
     return this.obtener(s, folio)
   }
 

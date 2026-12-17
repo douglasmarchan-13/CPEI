@@ -1,5 +1,6 @@
 import { Plus, School, Shirt, Tag } from 'lucide-react'
 import { useState } from 'react'
+import { useAuth } from '../../auth/sesion'
 import { Hoja } from '../../components/Hoja'
 import { BadgeEscuela, Campo, IconoPrenda, Vacio, claseInput } from '../../components/ui'
 import { ESCUELAS, PRENDAS_EMPRESA, escuelaDe, precioDe } from '../../domain/catalogo'
@@ -36,10 +37,11 @@ const clave = (texto: string, max: number) =>
     .slice(0, max)
     .replace(/-+$/, '') || 'x'
 
-/** Escuelas, prendas y artículos (prenda + escuela + precio). Solo gerente. */
+/** Escuelas, prendas y artículos (prenda + escuela + precio). Escuelas, solo el gerente. */
 export function CatalogoPage() {
   const { datos } = useDatos()
   const { escuela } = useEscuela()
+  const esGerente = useAuth().usuario?.rol === 'gerente'
   const [hoja, setHoja] = useState<null | 'escuela' | 'prenda' | 'articulo'>(null)
 
   return (
@@ -52,7 +54,7 @@ export function CatalogoPage() {
 
       {/* ----- Escuelas ----- */}
       <section>
-        <Encabezado titulo="Escuelas" onAgregar={() => setHoja('escuela')} />
+        <Encabezado titulo="Escuelas" onAgregar={esGerente ? () => setHoja('escuela') : undefined} />
         {ESCUELAS.length ? (
           <div className="flex flex-wrap gap-2">
             {ESCUELAS.map((e) => (
@@ -63,7 +65,11 @@ export function CatalogoPage() {
             ))}
           </div>
         ) : (
-          <Vacio icono={School} titulo="Sin escuelas" texto="Agrega la primera escuela." />
+          <Vacio
+            icono={School}
+            titulo="Sin escuelas"
+            texto={esGerente ? 'Agrega la primera escuela.' : 'Pide a tu gerente que agregue la escuela.'}
+          />
         )}
       </section>
 
@@ -141,18 +147,20 @@ export function CatalogoPage() {
   )
 }
 
-function Encabezado({ titulo, onAgregar, deshabilitado }: { titulo: string; onAgregar(): void; deshabilitado?: boolean }) {
+function Encabezado({ titulo, onAgregar, deshabilitado }: { titulo: string; onAgregar?: () => void; deshabilitado?: boolean }) {
   return (
     <div className="mb-3 flex items-center justify-between">
       <h2 className="text-lg font-extrabold text-slate-900">{titulo}</h2>
-      <button
-        type="button"
-        onClick={onAgregar}
-        disabled={deshabilitado}
-        className="flex h-10 items-center gap-1.5 rounded-xl bg-navy-700 px-3 text-sm font-bold text-white hover:bg-navy-800 disabled:opacity-40"
-      >
-        <Plus className="size-4" /> Agregar
-      </button>
+      {onAgregar && (
+        <button
+          type="button"
+          onClick={onAgregar}
+          disabled={deshabilitado}
+          className="flex h-10 items-center gap-1.5 rounded-xl bg-navy-700 px-3 text-sm font-bold text-white hover:bg-navy-800 disabled:opacity-40"
+        >
+          <Plus className="size-4" /> Agregar
+        </button>
+      )}
     </div>
   )
 }

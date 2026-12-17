@@ -32,7 +32,7 @@ export class CatalogoController {
     return this.catalogo.prendas(s)
   }
 
-  @Roles('gerente')
+  /** Gerente y vendedor */
   @Post('prendas')
   crearPrenda(@SesionActual() s: Sesion, @Body() dto: CrearPrendaDto) {
     return this.catalogo.crearPrenda(s, dto)

@@ -1,7 +1,7 @@
 import type { EntityManager } from 'typeorm'
 import { folio } from '../common/dominio'
 
-export type ClaveFolio = 'pedido' | 'recibo' | 'entrega' | 'compra' | 'cuenta' | 'item'
+export type ClaveFolio = 'pedido' | 'recibo' | 'entrega' | 'compra' | 'cuenta' | 'item' | 'corte'
 
 /** Primer número de cada folio para una empresa nueva */
 const INICIO: Record<ClaveFolio, number> = {
@@ -11,15 +11,17 @@ const INICIO: Record<ClaveFolio, number> = {
   compra: 1,
   cuenta: 1,
   item: 1,
+  corte: 1,
 }
 
-/** Formato de cada folio: P-1041, R-1202, E-0001, C-0001, CP-0001, I01 */
+/** Formato de cada folio: P-1041, R-1202, E-0001, C-0001, CP-0001, CC-0001, I01 */
 const FORMATO: Record<ClaveFolio, (n: number) => string> = {
   pedido: (n) => folio('P', n),
   recibo: (n) => folio('R', n),
   entrega: (n) => folio('E', n, 4),
   compra: (n) => folio('C', n, 4),
   cuenta: (n) => folio('CP', n, 4),
+  corte: (n) => folio('CC', n, 4),
   item: (n) => `I${String(n).padStart(2, '0')}`,
 }
 

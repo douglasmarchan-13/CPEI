@@ -1,4 +1,5 @@
 import { Abono } from './abono.entity'
+import { Cliente } from './cliente.entity'
 import { Compra } from './compra.entity'
 import { CompraRenglon } from './compra-renglon.entity'
 import { CuentaPorPagar } from './cuenta-por-pagar.entity'
@@ -17,6 +18,7 @@ import { Usuario } from './usuario.entity'
 
 export {
   Abono,
+  Cliente,
   Compra,
   CompraRenglon,
   CuentaPorPagar,
@@ -36,6 +38,7 @@ export {
 
 export const ENTIDADES = [
   Abono,
+  Cliente,
   Compra,
   CompraRenglon,
   CuentaPorPagar,
