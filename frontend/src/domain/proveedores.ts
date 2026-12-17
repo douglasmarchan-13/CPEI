@@ -1,4 +1,4 @@
-import { CONTACTOS_PROVEEDORES } from '../data/contactos'
+import { PROVEEDORES_EMPRESA } from './catalogo'
 import { diasHasta, fCorta, plural } from '../utils/formato'
 import type { ContactoProveedor, CuentaPorPagar } from './tipos'
 
@@ -22,11 +22,30 @@ export function estadoCuenta(c: CuentaPorPagar, hoy: Date = new Date()): EstadoC
   return { dias, tono: 'normal', etiqueta: `Vence en ${dias} días` }
 }
 
-/** Datos de contacto: catálogo + lo capturado al dar de alta un proveedor nuevo */
+/** Datos de contacto y pago del proveedor de la cuenta (vienen del catálogo de la empresa) */
 export function contactoDe(c: CuentaPorPagar): ContactoProveedor {
-  return { ...(CONTACTOS_PROVEEDORES[c.proveedor] ?? {}), ...(c.info ?? {}) }
+  return c.info ?? {}
 }
 
-export function nombresDeProveedores(cuentas: readonly CuentaPorPagar[]): string[] {
-  return [...new Set([...Object.keys(CONTACTOS_PROVEEDORES), ...cuentas.map((c) => c.proveedor)])].sort((a, b) => a.localeCompare(b, 'es'))
+/**
+ * Proveedores para elegir al capturar una cuenta o una compra: los activos del catálogo,
+ * más los de cuentas viejas que no estén en el catálogo. Los desactivados no aparecen.
+ */
+export function nombresDeProveedores(cuentas: readonly CuentaPorPagar[], catalogo = PROVEEDORES_EMPRESA): string[] {
+  const enCatalogo = new Set(catalogo.map((p) => p.nombre))
+  const activos = catalogo.filter((p) => p.activo).map((p) => p.nombre)
+  const sueltos = cuentas.map((c) => c.proveedor).filter((n) => !enCatalogo.has(n))
+  return [...new Set([...activos, ...sueltos])].sort((a, b) => a.localeCompare(b, 'es'))
+}
+
+/** Lo que se le debe a cada proveedor (por nombre) y cuántas cuentas tiene */
+export function deudaPorProveedor(cuentas: readonly CuentaPorPagar[]) {
+  const r = new Map<string, { pendiente: number; cuentas: number }>()
+  for (const c of cuentas) {
+    const x = r.get(c.proveedor) ?? { pendiente: 0, cuentas: 0 }
+    x.cuentas++
+    if (!c.pagado) x.pendiente += c.monto
+    r.set(c.proveedor, x)
+  }
+  return r
 }

@@ -15,6 +15,27 @@ export interface Configuracion {
   brevoApiKey: string
   /** Remitente verificado en Brevo, ej. "CPEI <no-responder@tudominio.com>" */
   correoRemitente: string
+  /** NODE_ENV=production */
+  produccion: boolean
+  /** Publicar la documentación Swagger en /api/docs (por defecto solo fuera de producción) */
+  docsPublicas: boolean
+  /**
+   * Cuántos proxies hay delante de la API (Render pone uno). Sin esto, todas las peticiones
+   * parecen venir de la misma IP y los límites de intentos se reparten entre todos los usuarios.
+   */
+  proxies: number
+}
+
+const SI = ['true', '1', 'si', 'sí']
+const NO = ['false', '0', 'no']
+
+/** true/false explícito, o el valor por defecto si la variable no viene */
+function bandera(valor: string | undefined, porDefecto: boolean, nombre: string): boolean {
+  const v = valor?.trim().toLowerCase()
+  if (!v) return porDefecto
+  if (SI.includes(v)) return true
+  if (NO.includes(v)) return false
+  throw new Error(`${nombre} debe ser true o false`)
 }
 
 export function leerConfiguracion(env: Record<string, string | undefined> = process.env): Configuracion {
@@ -33,16 +54,23 @@ export function leerConfiguracion(env: Record<string, string | undefined> = proc
     .map((s) => s.trim().replace(/\/+$/, ''))
     .filter(Boolean)
 
+  const produccion = env.NODE_ENV?.trim() === 'production'
+  const proxies = env.TRUST_PROXY?.trim() ? Number(env.TRUST_PROXY.trim()) : produccion ? 1 : 0
+  if (!Number.isInteger(proxies) || proxies < 0) throw new Error('TRUST_PROXY debe ser un número entero (0 si no hay proxy)')
+
   return {
     puerto,
     databaseUrl: env.DATABASE_URL!.trim(),
-    databaseSsl: ['true', '1', 'si', 'sí'].includes((env.DATABASE_SSL ?? 'false').trim().toLowerCase()),
+    databaseSsl: bandera(env.DATABASE_SSL, false, 'DATABASE_SSL'),
     jwtSecret,
     jwtExpiraEn: env.JWT_EXPIRES_IN?.trim() || '12h',
     corsOrigen,
     appUrl: (env.APP_URL?.trim() || corsOrigen[0] || 'http://localhost:5173').replace(/\/$/, ''),
     brevoApiKey: env.BREVO_API_KEY?.trim() ?? '',
     correoRemitente: env.CORREO_REMITENTE?.trim() ?? '',
+    produccion,
+    docsPublicas: bandera(env.API_DOCS, !produccion, 'API_DOCS'),
+    proxies,
   }
 }
 

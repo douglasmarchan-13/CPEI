@@ -26,7 +26,12 @@ const mov = (categoria: ReturnType<typeof categoriaDe>, cantidad: number) => ({
 })
 
 const datos: DatosPeriodo = {
-  cobros: [cobro('R-1', 'Efectivo', 300), cobro('R-2', 'Efectivo', 150.5), cobro('R-3', 'Transferencia', 400, 'Bety'), cobro('R-4', 'Tarjeta', 250)],
+  cobros: [
+    cobro('R-1', 'Efectivo', 300),
+    cobro('R-2', 'Efectivo', 150.5),
+    cobro('R-3', 'Transferencia', 400, 'Bety'),
+    cobro('R-4', 'Tarjeta', 250),
+  ],
   ventas: [
     { folio: 'P-1001', alumno: 'Luis', escuela: 'BJ', total: 900, piezas: 3, fecha: '2026-12-17T15:00:00Z', usuario: 'Ana' },
     { folio: 'P-1002', alumno: 'Eva', escuela: 'BJ', total: 500, piezas: 2, fecha: '2026-12-17T16:00:00Z', usuario: 'Bety' },
@@ -34,7 +39,22 @@ const datos: DatosPeriodo = {
   movimientos: [mov('compra', 20), mov('entrega', -3), mov('ajuste', -1), mov('ajuste', 2), mov('taller', 4)],
   compras: [],
   entregas: [],
+  anulaciones: [],
+  cancelaciones: [],
 }
+
+const anulacion = (folio: string, metodo: 'Efectivo' | 'Transferencia' | 'Tarjeta', monto: number, devolucion: boolean) => ({
+  folio,
+  pedido: 'P-0990',
+  alumno: 'Eva',
+  metodo,
+  monto,
+  fecha: devolucion ? '2026-12-16T15:00:00Z' : '2026-12-17T15:00:00Z',
+  anuladoEn: '2026-12-17T17:00:00Z',
+  motivo: 'Se capturó dos veces',
+  usuario: 'Gerente',
+  devolucion,
+})
 
 describe('corte de caja', () => {
   it('clasifica los movimientos del kárdex', () => {
@@ -67,6 +87,31 @@ describe('corte de caja', () => {
     })
     // 500 de fondo + 450.50 cobrado − 50 de salidas
     expect(c).toMatchObject({ esperadoEfectivo: 900.5, difEfectivo: 0, totalSalidas: 50, retiro: 400.5, cuadra: true })
+  })
+
+  it('resta las devoluciones de abonos de turnos cerrados que se anularon en este turno', () => {
+    const r = resumirPeriodo({
+      ...datos,
+      // R-0900 se cobró ayer (ya en un corte cerrado): se devuelve hoy. R-5 se cobró y anuló hoy: solo se informa.
+      anulaciones: [
+        anulacion('R-0900', 'Efectivo', 100, true),
+        anulacion('R-0901', 'Tarjeta', 50, true),
+        anulacion('R-5', 'Efectivo', 80, false),
+      ],
+    })
+    expect(r.devoluciones).toMatchObject({ cantidad: 2, total: 150, efectivo: 100, transferencia: 0, tarjeta: 50 })
+    expect(r.anulaciones).toHaveLength(3)
+    const c = cuadrarCaja(r, { fondoInicial: 500, efectivo: 850.5, transferencia: 400, tarjeta: 200, salidas: [], fondoSiguiente: 500 })
+    // 500 de fondo + 450.50 cobrado − 100 devuelto
+    expect(c).toMatchObject({ esperadoEfectivo: 850.5, esperadoTarjeta: 200, cuadra: true })
+  })
+
+  it('cuadra cortes viejos que no traen devoluciones', () => {
+    const r = resumirPeriodo(datos)
+    const { devoluciones: _, ...viejo } = r
+    expect(
+      cuadrarCaja(viejo, { fondoInicial: 0, efectivo: 450.5, transferencia: 400, tarjeta: 250, salidas: [], fondoSiguiente: 0 }).cuadra,
+    ).toBe(true)
   })
 
   it('marca faltantes y sobrantes', () => {

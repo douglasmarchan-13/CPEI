@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common'
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger'
-import { SesionActual, type Sesion } from '../../common/sesion'
+import { Roles, SesionActual, type Sesion } from '../../common/sesion'
 import {
   ActualizarCuentaDto,
   ActualizarProveedorDto,
@@ -23,11 +23,15 @@ export class ProveedoresController {
     return this.proveedores.listar(s)
   }
 
+  /** Alta con datos de contacto y pago (solo el gerente: incluye la CLABE a la que se transfiere) */
+  @Roles('gerente')
   @Post()
   crear(@SesionActual() s: Sesion, @Body() dto: CrearProveedorDto) {
     return this.proveedores.crear(s, dto)
   }
 
+  /** Corrige datos, o lo desactiva para que ya no aparezca al capturar (solo el gerente) */
+  @Roles('gerente')
   @Patch(':id')
   actualizar(@SesionActual() s: Sesion, @Param('id', ParseUUIDPipe) id: string, @Body() dto: ActualizarProveedorDto) {
     return this.proveedores.actualizar(s, id, dto)

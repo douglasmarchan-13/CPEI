@@ -142,6 +142,16 @@ export class RecibirTallerDto {
   cantidad: number
 }
 
+/** Por qué se anula un abono o se cancela un pedido (queda registrado) */
+export class MotivoDto {
+  /** @example El papá pagó con transferencia y se capturó en efectivo */
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MinLength(5, { message: 'Escribe el motivo (al menos 5 letras)' })
+  @MaxLength(300)
+  motivo: string
+}
+
 export class TelefonoDto {
   /** @example 4421837265 */
   @Transform(soloDigitos)
@@ -156,8 +166,8 @@ export class FiltroPedidosDto {
   escuela?: string
 
   @IsOptional()
-  @IsIn(['pagado', 'abonando', 'sin-abono', 'con-saldo'])
-  estado?: 'pagado' | 'abonando' | 'sin-abono' | 'con-saldo'
+  @IsIn(['pagado', 'abonando', 'sin-abono', 'con-saldo', 'cancelado'])
+  estado?: 'pagado' | 'abonando' | 'sin-abono' | 'con-saldo' | 'cancelado'
 
   /** Busca en alumno, tutor, folio o teléfono (sin importar acentos) */
   @IsOptional()

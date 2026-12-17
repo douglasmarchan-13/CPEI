@@ -18,7 +18,7 @@ import {
   ValidateNested,
 } from 'class-validator'
 import { FORMAS_PAGO_COMPRA, TALLAS, type FormaPagoCompra, type Talla } from '../../common/dominio'
-import { ContactoProveedorDto } from '../proveedores/proveedores.dto'
+import { ContactoBasicoDto } from '../proveedores/proveedores.dto'
 
 export class LineaCompraDto {
   /** Clave del item de inventario. @example I02 */
@@ -80,8 +80,8 @@ export class NuevaCompraDto {
   /** Datos de contacto si es un proveedor nuevo */
   @IsOptional()
   @ValidateNested()
-  @Type(() => ContactoProveedorDto)
-  info?: ContactoProveedorDto
+  @Type(() => ContactoBasicoDto)
+  info?: ContactoBasicoDto
 }
 
 export class CancelarCompraDto {

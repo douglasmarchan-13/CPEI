@@ -2,7 +2,7 @@ import { Boxes, Plus, Trash2 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Hoja } from '../../components/Hoja'
 import { Campo, Segmentado, claseInput } from '../../components/ui'
-import { TURNOS, cuadrarCaja, textoPeriodo, turnoSugerido, type CorteDetalle, type TurnoAbierto } from '../../domain/caja'
+import { TURNOS, cuadrarCaja, devueltoEnTurno, textoPeriodo, turnoSugerido, type CorteDetalle, type TurnoAbierto } from '../../domain/caja'
 import { ApiError, api, textoError } from '../../services/api'
 import { useAviso } from '../../store/contextos'
 import { useEnvio } from '../../store/useEnvio'
@@ -33,17 +33,7 @@ export function CerrarCajaHoja({ turno, abierta, onCerrar, onListo }: Props) {
 
 const num = (t: string) => r2(Number.parseFloat(t) || 0)
 
-function InputDinero({
-  id,
-  valor,
-  onCambio,
-  autoFocus,
-}: {
-  id?: string
-  valor: string
-  onCambio(v: string): void
-  autoFocus?: boolean
-}) {
+function InputDinero({ id, valor, onCambio, autoFocus }: { id?: string; valor: string; onCambio(v: string): void; autoFocus?: boolean }) {
   return (
     <div className="relative">
       <span className="absolute top-1/2 left-4 -translate-y-1/2 text-xl font-bold text-slate-400">$</span>
@@ -96,6 +86,7 @@ function Formulario({ turno, onCerrar, onListo }: { turno: TurnoAbierto; onCerra
   // Por defecto se deja el mismo fondo con que se empezó
   const fondoSiguiente = fondoSiguienteTexto === null ? Math.min(fondoInicial, num(efectivo)) : num(fondoSiguienteTexto)
 
+  const dev = devueltoEnTurno(r)
   const c = cuadrarCaja(r, {
     fondoInicial,
     efectivo: num(efectivo),
@@ -171,7 +162,11 @@ function Formulario({ turno, onCerrar, onListo }: { turno: TurnoAbierto; onCerra
         )}
       </Paso>
 
-      <Paso n={2} titulo="Salidas de efectivo" nota="Gastos o pagos que hiciste con dinero de la caja (agua, papelería, pago a proveedor…).">
+      <Paso
+        n={2}
+        titulo="Salidas de efectivo"
+        nota="Gastos o pagos que hiciste con dinero de la caja (agua, papelería, pago a proveedor…)."
+      >
         {salidas.map((s, i) => (
           <div key={i} className="flex gap-2">
             <input
@@ -182,10 +177,7 @@ function Formulario({ turno, onCerrar, onListo }: { turno: TurnoAbierto; onCerra
               className={`${claseInput} min-w-0 flex-1`}
             />
             <div className="w-32 shrink-0">
-              <InputDinero
-                valor={s.monto}
-                onCambio={(v) => setSalidas(salidas.map((x, k) => (k === i ? { ...x, monto: v } : x)))}
-              />
+              <InputDinero valor={s.monto} onCambio={(v) => setSalidas(salidas.map((x, k) => (k === i ? { ...x, monto: v } : x)))} />
             </div>
             <button
               type="button"
@@ -210,7 +202,7 @@ function Formulario({ turno, onCerrar, onListo }: { turno: TurnoAbierto; onCerra
       <Paso n={3} titulo="¿Cuánto dinero tienes?" nota="Cuenta el efectivo (con el fondo) y revisa la app del banco y la terminal.">
         <FilaConteo
           etiqueta="Efectivo en caja"
-          ayuda={`Fondo ${mxn2(fondoInicial)} + cobrado ${mxn2(r.cobros.efectivo)}${c.totalSalidas ? ` − salidas ${mxn2(c.totalSalidas)}` : ''}`}
+          ayuda={`Fondo ${mxn2(fondoInicial)} + cobrado ${mxn2(r.cobros.efectivo)}${dev.efectivo ? ` − devuelto ${mxn2(dev.efectivo)}` : ''}${c.totalSalidas ? ` − salidas ${mxn2(c.totalSalidas)}` : ''}`}
           esperado={c.esperado.efectivo}
           diferencia={contado ? c.diferencia.efectivo : null}
         >
@@ -218,6 +210,7 @@ function Formulario({ turno, onCerrar, onListo }: { turno: TurnoAbierto; onCerra
         </FilaConteo>
         <FilaConteo
           etiqueta="Transferencias"
+          ayuda={dev.transferencia ? `Cobrado ${mxn2(r.cobros.transferencia)} − devuelto ${mxn2(dev.transferencia)}` : undefined}
           esperado={c.esperado.transferencia}
           diferencia={transferencia !== '' || c.esperado.transferencia === 0 ? c.diferencia.transferencia : null}
         >
@@ -225,6 +218,7 @@ function Formulario({ turno, onCerrar, onListo }: { turno: TurnoAbierto; onCerra
         </FilaConteo>
         <FilaConteo
           etiqueta="Tarjeta (terminal)"
+          ayuda={dev.tarjeta ? `Cobrado ${mxn2(r.cobros.tarjeta)} − devuelto ${mxn2(dev.tarjeta)}` : undefined}
           esperado={c.esperado.tarjeta}
           diferencia={tarjeta !== '' || c.esperado.tarjeta === 0 ? c.diferencia.tarjeta : null}
         >

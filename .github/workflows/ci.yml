@@ -1,0 +1,139 @@
+# Revisa cada push y pull request antes de que llegue a Render (API) o Vercel (frontend).
+# Si algo sale en rojo, no despliegues esa versión.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# Un push nuevo a la misma rama cancela la revisión anterior que siga corriendo
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: Formato
+        run: npm run format:check
+      - name: Lint
+        run: npm run lint
+      - name: Tipos
+        run: npm run typecheck
+      - name: Pruebas
+        run: npm test
+      - name: Compilar
+        run: npx vite build
+
+  backend:
+    name: Backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - name: Formato
+        run: npm run format:check
+      - name: Tipos
+        run: npm run typecheck
+      - name: Pruebas
+        run: npm test
+      - name: Compilar
+        run: npm run build
+
+  # Base de datos de prueba desechable + la API real + pruebas de punta a punta.
+  # Nunca toca la base de producción: usa un Postgres que solo existe durante la revisión.
+  base-y-api:
+    name: Base de datos y API
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: prueba
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: prueba
+      PGDATABASE: postgres
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Esquema y datos de prueba
+        run: |
+          psql -v ON_ERROR_STOP=1 -q -f database/schema.sql
+          psql -v ON_ERROR_STOP=1 -q -f database/seed.sql
+      - name: Las migraciones se pueden volver a ejecutar
+        run: |
+          for f in database/migraciones/*.sql; do
+            echo "$f"
+            psql -v ON_ERROR_STOP=1 -q -f "$f"
+          done
+      - run: npm ci
+      - run: npm run build
+      - name: Arrancar la API (modo producción)
+        env:
+          NODE_ENV: production
+          TRUST_PROXY: '0'
+          PORT: '3999'
+          DATABASE_URL: postgresql://postgres:prueba@localhost:5432/postgres
+          DATABASE_SSL: 'false'
+          JWT_SECRET: solo-para-ci-${{ github.run_id }}-secreto-de-prueba-largo
+          CORS_ORIGIN: http://localhost:5173
+        run: |
+          nohup node dist/main > api.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -sf http://localhost:3999/api/salud > /dev/null && exit 0
+            sleep 1
+          done
+          cat api.log
+          exit 1
+      - name: Producción no publica Swagger
+        run: test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3999/api/docs)" = "404"
+      - name: Pruebas de punta a punta
+        run: npm run test:e2e
+        env:
+          E2E_API_URL: http://localhost:3999/api
+      - name: Bitácora de la API si algo falló
+        if: failure()
+        run: cat api.log || true

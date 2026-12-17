@@ -64,9 +64,10 @@ export class DashboardService {
       select pe.id, pe.folio, pe.alumno, pe.fecha, pe.usuario_id,
              (select coalesce(sum(i.cantidad * i.precio_unitario), 0) from pedido_items i where i.pedido_id = pe.id) as total,
              (select coalesce(sum(i.cantidad), 0) from pedido_items i where i.pedido_id = pe.id) as piezas,
-             (select coalesce(sum(a.monto), 0) from abonos a where a.pedido_id = pe.id) as abonado
+             (select coalesce(sum(a.monto), 0) from abonos a where a.pedido_id = pe.id and a.anulado_en is null) as abonado
         from pedidos pe
        where pe.empresa_id = $1
+         and pe.cancelado_en is null
          and (pe.fecha at time zone $2)::date between $3::date and $4::date
          and ($5::uuid is null or pe.usuario_id = $5::uuid)
          and ${deLaEscuela('pe.id')}`
@@ -74,6 +75,7 @@ export class DashboardService {
       select a.monto, a.fecha, a.usuario_id
         from abonos a
        where a.empresa_id = $1
+         and a.anulado_en is null
          and (a.fecha at time zone $2)::date between $3::date and $4::date
          and ($5::uuid is null or a.usuario_id = $5::uuid)
          and ${deLaEscuela('a.pedido_id')}`

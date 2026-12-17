@@ -1,7 +1,8 @@
 /**
  * Reglas del corte de caja. No dependen de la base de datos.
  *
- *   efectivo esperado = fondo inicial + cobros en efectivo − salidas de efectivo
+ *   efectivo esperado = fondo inicial + cobros en efectivo − devoluciones en efectivo − salidas de efectivo
+ *   (transferencia y tarjeta: cobros − devoluciones de ese método)
  *   diferencia        = lo contado − lo esperado   (negativa = falta dinero, positiva = sobra)
  *   retiro            = efectivo contado − fondo que se deja para el siguiente turno
  */
@@ -66,12 +67,46 @@ export interface EntregaCaja {
   usuario: string | null
 }
 
+/** Abono anulado en el turno */
+export interface AnulacionCaja {
+  folio: string
+  pedido: string
+  alumno: string
+  metodo: MetodoPago
+  monto: number
+  /** Cuándo se cobró */
+  fecha: Date | string
+  /** Cuándo se anuló */
+  anuladoEn: Date | string
+  motivo: string
+  /** Quién lo anuló */
+  usuario: string | null
+  /**
+   * El abono se cobró en un turno ya cerrado: su dinero se contó en ese corte
+   * y sale de la caja de este turno (se le devuelve al cliente).
+   * Si se cobró en este mismo turno, simplemente no cuenta.
+   */
+  devolucion: boolean
+}
+
+/** Pedido cancelado en el turno */
+export interface CancelacionCaja {
+  folio: string
+  alumno: string
+  total: number
+  motivo: string
+  fecha: Date | string
+  usuario: string | null
+}
+
 export interface DatosPeriodo {
   cobros: CobroCaja[]
   ventas: VentaCaja[]
   movimientos: MovimientoCaja[]
   compras: CompraCaja[]
   entregas: EntregaCaja[]
+  anulaciones: AnulacionCaja[]
+  cancelaciones: CancelacionCaja[]
 }
 
 /** Clasifica un renglón del kárdex por su tipo y su motivo */
@@ -88,10 +123,17 @@ const sumar = <T>(l: readonly T[], f: (x: T) => number) => r2(l.reduce((s, x) =>
 
 /** Totales del turno a partir de sus operaciones */
 export function resumirPeriodo(d: DatosPeriodo) {
-  const porMetodo = (m: MetodoPago) => sumar(d.cobros.filter((c) => c.metodo === m), (c) => c.monto)
+  const porMetodo = (m: MetodoPago) =>
+    sumar(
+      d.cobros.filter((c) => c.metodo === m),
+      (c) => c.monto,
+    )
 
   // Por vendedor: lo que cobró cada quien y los pedidos que levantó
-  const vendedores = new Map<string, { nombre: string; efectivo: number; transferencia: number; tarjeta: number; pedidos: number; ventas: number }>()
+  const vendedores = new Map<
+    string,
+    { nombre: string; efectivo: number; transferencia: number; tarjeta: number; pedidos: number; ventas: number }
+  >()
   const de = (nombre: string | null) => {
     const clave = nombre ?? 'Sin vendedor asignado'
     let v = vendedores.get(clave)
@@ -109,6 +151,13 @@ export function resumirPeriodo(d: DatosPeriodo) {
     v.pedidos++
     v.ventas = r2(v.ventas + p.total)
   }
+
+  const devoluciones = d.anulaciones.filter((a) => a.devolucion)
+  const devueltoPor = (m: MetodoPago) =>
+    sumar(
+      devoluciones.filter((a) => a.metodo === m),
+      (a) => a.monto,
+    )
 
   const piezasDe = (c: CategoriaMovimiento) => d.movimientos.filter((m) => m.categoria === c).reduce((s, m) => s + m.cantidad, 0)
   const ajustes = d.movimientos.filter((m) => m.categoria === 'ajuste')
@@ -144,6 +193,16 @@ export function resumirPeriodo(d: DatosPeriodo) {
     },
     compras: d.compras,
     entregas: d.entregas,
+    /** Dinero devuelto en este turno por abonos de turnos ya cerrados que se anularon */
+    devoluciones: {
+      cantidad: devoluciones.length,
+      total: sumar(devoluciones, (a) => a.monto),
+      efectivo: devueltoPor('Efectivo'),
+      transferencia: devueltoPor('Transferencia'),
+      tarjeta: devueltoPor('Tarjeta'),
+    },
+    anulaciones: d.anulaciones,
+    cancelaciones: d.cancelaciones,
   }
 }
 
@@ -159,11 +218,12 @@ export interface Declaracion {
 }
 
 /** Compara lo contado con lo que dice el sistema */
-export function cuadrarCaja(r: Pick<ResumenPeriodo, 'cobros'>, d: Declaracion) {
+export function cuadrarCaja(r: Pick<ResumenPeriodo, 'cobros'> & Partial<Pick<ResumenPeriodo, 'devoluciones'>>, d: Declaracion) {
   const totalSalidas = sumar(d.salidas, (s) => s.monto)
-  const esperadoEfectivo = r2(d.fondoInicial + r.cobros.efectivo - totalSalidas)
-  const esperadoTransferencia = r.cobros.transferencia
-  const esperadoTarjeta = r.cobros.tarjeta
+  const dev = r.devoluciones ?? { efectivo: 0, transferencia: 0, tarjeta: 0 }
+  const esperadoEfectivo = r2(d.fondoInicial + r.cobros.efectivo - dev.efectivo - totalSalidas)
+  const esperadoTransferencia = r2(r.cobros.transferencia - dev.transferencia)
+  const esperadoTarjeta = r2(r.cobros.tarjeta - dev.tarjeta)
   const difEfectivo = r2(d.efectivo - esperadoEfectivo)
   const difTransferencia = r2(d.transferencia - esperadoTransferencia)
   const difTarjeta = r2(d.tarjeta - esperadoTarjeta)

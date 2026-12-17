@@ -1,10 +1,11 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common'
 import { InjectDataSource } from '@nestjs/typeorm'
-import type { DataSource, EntityManager } from 'typeorm'
+import { In, type DataSource, type EntityManager } from 'typeorm'
 import { precioDe, r2, type Talla } from '../../common/dominio'
 import type { Sesion } from '../../common/sesion'
 import { Abono, Empresa, Entrega, EntregaItem, InventarioItem, Pedido, PedidoItem } from '../../database/entities'
 import { siguienteFolio } from '../../database/folios'
+import { bloquearCaja, inicioTurnoAbierto } from '../caja/caja.turno'
 import { CatalogoService } from '../catalogo/catalogo.service'
 import { clienteDelPedido } from '../clientes/clientes.service'
 import { KardexService } from '../inventario/kardex.service'
@@ -47,6 +48,11 @@ const normalizar = (s: string) =>
     .toLowerCase()
     .normalize('NFD')
     .replace(/\p{Diacritic}/gu, '')
+
+/** A un pedido cancelado ya no se le cobra, entrega ni surte */
+function noCancelado(p: Pedido) {
+  if (p.canceladoEn) throw new BadRequestException(`El pedido ${p.folio} está cancelado`)
+}
 
 @Injectable()
 export class PedidosService {
@@ -93,6 +99,8 @@ export class PedidosService {
 
   async crear(s: Sesion, dto: NuevoPedidoDto) {
     const resultado = await this.db.transaction(async (m) => {
+      // El anticipo entra a la caja: que no quede a medias entre dos cortes
+      if ((dto.anticipo ?? 0) > 0) await bloquearCaja(m, s.empresaId)
       const ahora = new Date()
       const escuela = await this.catalogo.escuelaPorClave(m, s.empresaId, dto.escuela)
       const lineas = await this.planearLineas(m, s.empresaId, escuela.id, dto.lineas, true)
@@ -176,8 +184,10 @@ export class PedidosService {
    */
   async registrarAbono(s: Sesion, folioPedido: string, dto: AbonoDto) {
     const resultado = await this.db.transaction(async (m) => {
+      await bloquearCaja(m, s.empresaId)
       const ahora = new Date()
       const p = await this.cargar(m, s.empresaId, folioPedido, true)
+      noCancelado(p)
       const monto = r2(dto.monto)
       if (monto <= 0) throw new BadRequestException('El abono debe ser mayor a $0')
       if (monto > saldoPedido(p)) throw new BadRequestException('El abono no puede ser mayor al saldo')
@@ -199,6 +209,77 @@ export class PedidosService {
   }
 
   /* =========================================================
+     CORRECCIONES: ANULAR ABONO Y CANCELAR PEDIDO
+     Nada se borra: queda la fecha, quién lo hizo y el motivo.
+     ========================================================= */
+
+  /**
+   * Anula un abono capturado por error: se devuelve el dinero y deja de contar para el saldo.
+   * Si el abono ya está en un corte de caja cerrado, solo el gerente puede anularlo
+   * y el corte del turno actual lo resta como devolución.
+   */
+  async anularAbono(s: Sesion, folioPedido: string, folioRecibo: string, motivo: string) {
+    const resultado = await this.db.transaction(async (m) => {
+      await bloquearCaja(m, s.empresaId)
+      const p = await this.cargar(m, s.empresaId, folioPedido, true)
+      if (p.canceladoEn) throw new BadRequestException('El pedido está cancelado: sus abonos ya se anularon')
+      const a = p.abonos.find((x) => x.folio === folioRecibo)
+      if (!a) throw new NotFoundException(`El pedido ${folioPedido} no tiene el recibo ${folioRecibo}`)
+      if (a.anuladoEn) throw new BadRequestException(`El recibo ${folioRecibo} ya estaba anulado`)
+
+      const inicio = await inicioTurnoAbierto(m, s.empresaId, s.zona)
+      const enCorteCerrado = a.fecha < inicio
+      if (enCorteCerrado && s.rol !== 'gerente') {
+        throw new ForbiddenException(`El recibo ${folioRecibo} ya está en un corte de caja cerrado. Pídele al gerente que lo anule.`)
+      }
+      await m.update(Abono, { id: a.id }, { anuladoEn: new Date(), anuladoPor: s.usuarioId, motivoAnulacion: motivo })
+      return { folio: a.folio, monto: a.monto, metodo: a.metodo, enCorteCerrado }
+    })
+    return { ...resultado, pedido: await this.obtener(s, folioPedido) }
+  }
+
+  /**
+   * Cancela el pedido: anula sus abonos vigentes (se devuelve el dinero) y libera lo apartado.
+   * Si el cliente ya se llevó prendas, primero hay que deshacer esas entregas.
+   * Un vendedor solo cancela pedidos del turno abierto; los anteriores, el gerente.
+   */
+  async cancelar(s: Sesion, folioPedido: string, motivo: string) {
+    const resultado = await this.db.transaction(async (m) => {
+      await bloquearCaja(m, s.empresaId)
+      const p = await this.cargar(m, s.empresaId, folioPedido, true)
+      if (p.canceladoEn) throw new BadRequestException(`El pedido ${folioPedido} ya estaba cancelado`)
+      if (p.items.some((i) => i.entregadas > 0)) {
+        throw new BadRequestException(
+          'El cliente ya se llevó prendas de este pedido. Primero deshaz esas entregas (las prendas regresan al inventario) y luego cancela.',
+        )
+      }
+      const vigentes = p.abonos.filter((a) => !a.anuladoEn)
+      const inicio = await inicioTurnoAbierto(m, s.empresaId, s.zona)
+      if (s.rol !== 'gerente' && (p.fecha < inicio || vigentes.some((a) => a.fecha < inicio))) {
+        throw new ForbiddenException('Este pedido o sus abonos ya están en un corte de caja cerrado. Pídele al gerente que lo cancele.')
+      }
+
+      const ahora = new Date()
+      if (vigentes.length) {
+        await m.update(
+          Abono,
+          { id: In(vigentes.map((a) => a.id)) },
+          { anuladoEn: ahora, anuladoPor: s.usuarioId, motivoAnulacion: `Pedido cancelado: ${motivo}` },
+        )
+      }
+      await m.update(Pedido, { id: p.id }, { canceladoEn: ahora, canceladoPor: s.usuarioId, motivoCancelacion: motivo })
+      return {
+        /** Lo que hay que devolverle al cliente */
+        devolver: r2(vigentes.reduce((t, a) => t + a.monto, 0)),
+        abonosAnulados: vigentes.map((a) => a.folio),
+        /** Piezas que se habían mandado hacer: si llegan, entran al inventario como mercancía libre */
+        enTaller: p.items.reduce((t, i) => t + piezasEnTaller(i), 0),
+      }
+    })
+    return { ...resultado, pedido: await this.obtener(s, folioPedido) }
+  }
+
+  /* =========================================================
      ENTREGAS Y TALLER
      ========================================================= */
 
@@ -206,6 +287,7 @@ export class PedidosService {
   async registrarEntrega(s: Sesion, folioPedido: string, dto: EntregaDto) {
     const entrega = await this.db.transaction(async (m) => {
       const p = await this.cargar(m, s.empresaId, folioPedido, true)
+      noCancelado(p)
       if (dto.cantidades.length > p.items.length) throw new BadRequestException('Hay más cantidades que renglones en el pedido')
       const r = await this.entregar(m, s, p, dto.cantidades, dto.nota?.trim() || 'Entrega parcial', new Date())
       if (!r) throw new BadRequestException('No hay piezas listas para entregar con esas cantidades')
@@ -239,6 +321,7 @@ export class PedidosService {
   async recibirDelTaller(s: Sesion, folioPedido: string, dto: RecibirTallerDto) {
     const recibidas = await this.db.transaction(async (m) => {
       const p = await this.cargar(m, s.empresaId, folioPedido, true)
+      noCancelado(p)
       const it = p.items.find((i) => i.indice === dto.indice)
       if (!it) throw new BadRequestException(`El pedido no tiene el renglón ${dto.indice}`)
       const n = Math.min(dto.cantidad, piezasEnTaller(it))
@@ -276,6 +359,7 @@ export class PedidosService {
       pedido: a.pedido!.folio,
       alumno: a.pedido!.alumno,
       escuela: a.pedido!.escuela.clave,
+      anulado: a.anuladoEn ? { fecha: a.anuladoEn, motivo: a.motivoAnulacion ?? '' } : null,
     }))
   }
 
@@ -283,6 +367,7 @@ export class PedidosService {
   async recibo(s: Sesion, folio: string) {
     const abono = await this.db.getRepository(Abono).findOne({ where: { empresaId: s.empresaId, folio }, relations: { pedido: true } })
     if (!abono) throw new NotFoundException(`No existe el recibo ${folio}`)
+    if (abono.anuladoEn) throw new BadRequestException(`El recibo ${folio} está anulado: ${abono.motivoAnulacion ?? ''}`.trim())
     const p = await this.cargar(this.db.manager, s.empresaId, abono.pedido!.folio)
     const empresa = await this.db.getRepository(Empresa).findOneByOrFail({ id: s.empresaId })
     const vista = mapPedido(p)

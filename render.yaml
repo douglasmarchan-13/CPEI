@@ -9,10 +9,14 @@ services:
     plan: free
     buildCommand: npm ci && npm run build
     startCommand: npm run start:prod
-    healthCheckPath: /api/docs
+    # Comprueba la API y la base de datos (la documentación /api/docs no se publica en producción)
+    healthCheckPath: /api/salud
     envVars:
       - key: NODE_VERSION
         value: "22"
+      # Producción: sin Swagger público y confiando en el proxy de Render para la IP real
+      - key: NODE_ENV
+        value: production
       - key: DATABASE_URL
         sync: false
       - key: DATABASE_SSL

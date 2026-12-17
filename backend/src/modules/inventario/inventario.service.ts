@@ -45,7 +45,7 @@ export class InventarioService {
               sum(least(pi.en_taller, pi.cantidad - pi.entregadas))::int as taller
          from pedido_items pi
          join pedidos p on p.id = pi.pedido_id
-        where p.empresa_id = $1 and pi.item_id is not null and pi.entregadas < pi.cantidad
+        where p.empresa_id = $1 and p.cancelado_en is null and pi.item_id is not null and pi.entregadas < pi.cantidad
         group by pi.item_id, pi.talla`,
       [empresaId],
     )

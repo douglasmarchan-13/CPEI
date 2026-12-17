@@ -1,4 +1,4 @@
-import { AlarmClock, Building2, CalendarClock, Landmark, PartyPopper } from 'lucide-react'
+import { AlarmClock, BookUser, Building2, CalendarClock, Landmark, PartyPopper } from 'lucide-react'
 import { useState } from 'react'
 import { BotonFlotante, Segmentado, TarjetaStat, Vacio } from '../../components/ui'
 import { estadoCuenta } from '../../domain/proveedores'
@@ -7,6 +7,7 @@ import { useAviso, useDatos } from '../../store/contextos'
 import { mxn, plural } from '../../utils/formato'
 import { CuentaCard } from './CuentaCard'
 import { DetalleCuentaHoja } from './DetalleCuentaHoja'
+import { DirectorioProveedoresHoja } from './DirectorioProveedoresHoja'
 import { NuevaCuentaHoja } from './NuevaCuentaHoja'
 
 type Filtro = 'pendientes' | 'pagados' | 'todos'
@@ -17,6 +18,8 @@ export function ProveedoresPage() {
   const [filtro, setFiltro] = useState<Filtro>('pendientes')
   const [detalle, setDetalle] = useState<string | null>(null)
   const [nueva, setNueva] = useState(false)
+  const [directorio, setDirectorio] = useState(false)
+  const nProveedores = (datos.catalogo?.proveedores ?? []).filter((p) => p.activo).length
 
   const cuentas = datos.proveedores
   const pendientes = cuentas.filter((c) => !c.pagado)
@@ -56,10 +59,20 @@ export function ProveedoresPage() {
   return (
     <div className="space-y-4 md:space-y-5">
       {/* Las cuentas por pagar son de la empresa, no de una escuela */}
-      <p className="flex items-center gap-2 rounded-xl bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-600">
-        <Building2 className="size-4 shrink-0" />
-        Cuentas de toda la empresa · todas las escuelas
-      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="flex flex-1 items-center gap-2 rounded-xl bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-600">
+          <Building2 className="size-4 shrink-0" />
+          Cuentas de toda la empresa · todas las escuelas
+        </p>
+        <button
+          type="button"
+          onClick={() => setDirectorio(true)}
+          className="flex h-10 items-center gap-2 rounded-xl border-2 border-slate-200 bg-white px-3 text-sm font-bold text-navy-700 hover:bg-slate-50"
+        >
+          <BookUser className="size-4" />
+          Directorio de proveedores ({nProveedores})
+        </button>
+      </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div className="col-span-2 rounded-2xl bg-navy-700 p-5 text-white shadow-sm">
           <p className="flex items-center gap-1.5 text-xs font-bold tracking-wide text-navy-100 uppercase">
@@ -117,6 +130,7 @@ export function ProveedoresPage() {
 
       <BotonFlotante etiqueta="Nueva cuenta" onClick={() => setNueva(true)} />
       <DetalleCuentaHoja cuentaId={detalle} onCerrar={() => setDetalle(null)} onPagar={pagar} onDeshacer={deshacer} />
+      <DirectorioProveedoresHoja abierta={directorio} onCerrar={() => setDirectorio(false)} />
       <NuevaCuentaHoja
         abierta={nueva}
         onCerrar={() => setNueva(false)}

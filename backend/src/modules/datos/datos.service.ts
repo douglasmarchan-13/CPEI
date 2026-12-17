@@ -4,6 +4,7 @@ import { In, type DataSource, type EntityManager } from 'typeorm'
 import type { Sesion } from '../../common/sesion'
 import { Compra, CuentaPorPagar, Empresa, Escuela, Movimiento, Pedido, Prenda } from '../../database/entities'
 import { verSiguienteFolio } from '../../database/folios'
+import { inicioTurnoAbierto } from '../caja/caja.turno'
 import { mapEscuela, mapPrenda } from '../catalogo/catalogo.mapper'
 import { mapCompra } from '../compras/compras.mapper'
 import { mapEmpresa } from '../empresa/empresa.mapper'
@@ -39,7 +40,7 @@ export class DatosService {
       // undefined = todas las escuelas; null = ninguna
       const escuelaId = escuela === undefined ? undefined : (escuelas.find((x) => x.clave === escuela)?.id ?? null)
 
-      const [empresa, prendas, pedidos, cuentas, items, compras, contactos, nextFolio, pendientes] = await Promise.all([
+      const [empresa, prendas, pedidos, cuentas, items, compras, proveedores, nextFolio, pendientes, turnoDesde] = await Promise.all([
         m.findOneByOrFail(Empresa, { id: e }),
         m.find(Prenda, { where: { empresaId: e }, order: { nombre: 'ASC' } }),
         escuelaId === null
@@ -54,9 +55,10 @@ export class DatosService {
           ? Promise.resolve([])
           : this.inventario.itemsDeEmpresa(m, e).then((todos) => (escuelaId ? todos.filter((i) => i.escuelaId === escuelaId) : todos)),
         this.compras(m, e, escuelaId),
-        this.proveedores.contactos(m, e),
+        this.proveedores.catalogo(m, e),
         verSiguienteFolio(m, e, 'recibo'),
         this.pedidosConSaldo(m, e),
+        inicioTurnoAbierto(m, e, s.zona),
       ])
       const movimientos =
         escuelaId === null || (escuelaId && !items.length)
@@ -70,6 +72,8 @@ export class DatosService {
       return {
         version: 1 as const,
         nextFolio,
+        /** Inicio del turno de caja abierto: lo anterior ya está en un corte cerrado */
+        turnoDesde,
         pedidos: pedidos.map(mapPedido),
         proveedores: cuentas.map(mapCuenta),
         inventario: items.map(mapItem),
@@ -79,7 +83,8 @@ export class DatosService {
           tienda: mapEmpresa(empresa),
           escuelas: escuelas.map((x) => ({ ...mapEscuela(x), pedidosConSaldo: pendientes.get(x.id) ?? 0 })),
           prendas: prendas.map(mapPrenda),
-          contactosProveedores: contactos,
+          /** Catálogo de proveedores con su contacto y datos de pago */
+          proveedores,
         },
       }
     })
@@ -112,9 +117,9 @@ export class DatosService {
     const filas: { escuela_id: string; n: number }[] = await m.query(
       `select p.escuela_id, count(*)::int as n
          from pedidos p
-        where p.empresa_id = $1
+        where p.empresa_id = $1 and p.cancelado_en is null
           and (select coalesce(sum(i.cantidad * i.precio_unitario), 0) from pedido_items i where i.pedido_id = p.id)
-            > (select coalesce(sum(a.monto), 0) from abonos a where a.pedido_id = p.id)
+            > (select coalesce(sum(a.monto), 0) from abonos a where a.pedido_id = p.id and a.anulado_en is null)
         group by p.escuela_id`,
       [empresaId],
     )

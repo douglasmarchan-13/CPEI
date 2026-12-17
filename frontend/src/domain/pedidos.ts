@@ -4,8 +4,11 @@ import type { Abono, ItemPedido, Pedido } from './tipos'
 /* ---------- Dinero ---------- */
 
 export const totalPedido = (p: Pedido) => r2(p.items.reduce((s, i) => s + i.cantidad * i.precioUnitario, 0))
-export const abonadoPedido = (p: Pedido) => r2(p.abonos.reduce((s, a) => s + a.monto, 0))
-export const saldoPedido = (p: Pedido) => r2(totalPedido(p) - abonadoPedido(p))
+/** Abonos que cuentan (los anulados no) */
+export const abonosVigentes = (p: Pedido) => p.abonos.filter((a) => !a.anulado)
+export const abonadoPedido = (p: Pedido) => r2(abonosVigentes(p).reduce((s, a) => s + a.monto, 0))
+/** Un pedido cancelado no tiene saldo */
+export const saldoPedido = (p: Pedido) => (p.cancelado ? 0 : r2(totalPedido(p) - abonadoPedido(p)))
 export const estaPagado = (p: Pedido) => saldoPedido(p) <= 0
 /** Valor (a precio de venta) de las prendas que el cliente ya se llevó */
 export const valorEntregado = (p: Pedido) => r2(p.items.reduce((s, i) => s + i.entregadas * i.precioUnitario, 0))
@@ -18,10 +21,11 @@ export const excesoSobreAbonado = (p: Pedido, cantidades: readonly number[]) => 
   return Math.max(0, r2(valorEntregado(p) + ahora - abonadoPedido(p)))
 }
 
-export type EstadoPago = 'pagado' | 'abonando' | 'sin-abono'
+export type EstadoPago = 'pagado' | 'abonando' | 'sin-abono' | 'cancelado'
 export function estadoPago(p: Pedido): EstadoPago {
+  if (p.cancelado) return 'cancelado'
   if (estaPagado(p)) return 'pagado'
-  return p.abonos.length ? 'abonando' : 'sin-abono'
+  return abonosVigentes(p).length ? 'abonando' : 'sin-abono'
 }
 
 /* ---------- Entregas y taller (por renglón) ----------
@@ -37,7 +41,8 @@ export const piezasListas = (i: ItemPedido) => pendientes(i) - piezasEnTaller(i)
 
 /* ---------- Entregas y taller (por pedido) ---------- */
 
-const sumar = (p: Pedido, f: (i: ItemPedido) => number) => p.items.reduce((s, i) => s + f(i), 0)
+/** Un pedido cancelado ya no tiene piezas por entregar ni por surtir */
+const sumar = (p: Pedido, f: (i: ItemPedido) => number) => (p.cancelado ? 0 : p.items.reduce((s, i) => s + f(i), 0))
 export const porRetirar = (p: Pedido) => sumar(p, pendientes)
 export const listasParaEntregar = (p: Pedido) => sumar(p, piezasListas)
 export const porSurtir = (p: Pedido) => sumar(p, piezasEnTaller)
@@ -61,8 +66,9 @@ export interface DatosRecibo {
 
 const porFecha = (a: Abono, b: Abono) => new Date(a.fecha).getTime() - new Date(b.fecha).getTime()
 
+/** Ticket de un abono vigente (null si no existe o está anulado) */
 export function datosRecibo(p: Pedido, folio: string): DatosRecibo | null {
-  const orden = [...p.abonos].sort(porFecha)
+  const orden = abonosVigentes(p).sort(porFecha)
   const total = totalPedido(p)
   let acumulado = 0
   for (let i = 0; i < orden.length; i++) {
@@ -76,11 +82,11 @@ export function datosRecibo(p: Pedido, folio: string): DatosRecibo | null {
   return null
 }
 
-/** Todos los abonos de todos los pedidos, del más reciente al más antiguo */
+/** Todos los abonos vigentes de todos los pedidos, del más reciente al más antiguo */
 export function todosLosRecibos(pedidos: readonly Pedido[]) {
-  return pedidos.flatMap((pedido) => pedido.abonos.map((abono) => ({ pedido, abono }))).sort((x, y) => porFecha(y.abono, x.abono))
+  return pedidos.flatMap((pedido) => abonosVigentes(pedido).map((abono) => ({ pedido, abono }))).sort((x, y) => porFecha(y.abono, x.abono))
 }
 
 export function ultimoAbono(p: Pedido): Abono | undefined {
-  return [...p.abonos].sort(porFecha).at(-1)
+  return abonosVigentes(p).sort(porFecha).at(-1)
 }

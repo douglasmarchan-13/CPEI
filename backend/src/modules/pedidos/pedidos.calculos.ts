@@ -18,24 +18,33 @@ export interface AbonoCalculo {
   fecha: Date | string
   monto: number
   metodo: MetodoPago
+  /** Si se anuló, deja de contar (se devolvió el dinero) */
+  anulado?: unknown
 }
 
 export interface PedidoCalculo {
   items: RenglonCalculo[]
   abonos: AbonoCalculo[]
+  /** Si se canceló, ya no se cobra ni se entrega nada */
+  cancelado?: unknown
 }
+
+/** Abonos que cuentan (los anulados no) */
+export const abonosVigentes = <A extends AbonoCalculo>(abonos: readonly A[]) => abonos.filter((a) => !a.anulado)
 
 /* ---------- Dinero ---------- */
 
 export const totalPedido = (p: PedidoCalculo) => r2(p.items.reduce((s, i) => s + i.cantidad * i.precioUnitario, 0))
-export const abonadoPedido = (p: PedidoCalculo) => r2(p.abonos.reduce((s, a) => s + a.monto, 0))
-export const saldoPedido = (p: PedidoCalculo) => r2(totalPedido(p) - abonadoPedido(p))
+export const abonadoPedido = (p: PedidoCalculo) => r2(abonosVigentes(p.abonos).reduce((s, a) => s + a.monto, 0))
+/** Un pedido cancelado no tiene saldo */
+export const saldoPedido = (p: PedidoCalculo) => (p.cancelado ? 0 : r2(totalPedido(p) - abonadoPedido(p)))
 export const estaPagado = (p: PedidoCalculo) => saldoPedido(p) <= 0
 
-export type EstadoPago = 'pagado' | 'abonando' | 'sin-abono'
+export type EstadoPago = 'pagado' | 'abonando' | 'sin-abono' | 'cancelado'
 export function estadoPago(p: PedidoCalculo): EstadoPago {
+  if (p.cancelado) return 'cancelado'
   if (estaPagado(p)) return 'pagado'
-  return p.abonos.length ? 'abonando' : 'sin-abono'
+  return abonosVigentes(p.abonos).length ? 'abonando' : 'sin-abono'
 }
 
 /* ---------- Entregas y taller (por renglón) ---------- */
@@ -49,7 +58,8 @@ export const piezasListas = (i: RenglonCalculo) => pendientes(i) - piezasEnTalle
 
 /* ---------- Entregas y taller (por pedido) ---------- */
 
-const sumar = (p: PedidoCalculo, f: (i: RenglonCalculo) => number) => p.items.reduce((s, i) => s + f(i), 0)
+/** Un pedido cancelado ya no tiene piezas por entregar ni por surtir */
+const sumar = (p: PedidoCalculo, f: (i: RenglonCalculo) => number) => (p.cancelado ? 0 : p.items.reduce((s, i) => s + f(i), 0))
 export const porRetirar = (p: PedidoCalculo) => sumar(p, pendientes)
 export const listasParaEntregar = (p: PedidoCalculo) => sumar(p, piezasListas)
 export const porSurtir = (p: PedidoCalculo) => sumar(p, piezasEnTaller)
@@ -85,8 +95,9 @@ export interface DatosRecibo<P extends PedidoCalculo> {
   de: number
 }
 
+/** Datos del ticket de un abono vigente (null si no existe o está anulado) */
 export function datosRecibo<P extends PedidoCalculo>(p: P, folio: string): DatosRecibo<P> | null {
-  const orden = [...p.abonos].sort(porFecha)
+  const orden = abonosVigentes(p.abonos).sort(porFecha)
   const total = totalPedido(p)
   let acumulado = 0
   for (let i = 0; i < orden.length; i++) {

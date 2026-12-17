@@ -89,7 +89,11 @@ export function CajaPage() {
             icono={Banknote}
             titulo="Efectivo"
             valor={mxn(r.cobros.efectivo)}
-            nota={`+ fondo ${mxn(turno.fondoInicial)} = ${mxn(r.cobros.efectivo + turno.fondoInicial)}`}
+            nota={
+              r.devoluciones?.efectivo
+                ? `+ fondo ${mxn(turno.fondoInicial)} − devuelto ${mxn(r.devoluciones.efectivo)} = ${mxn(r.cobros.efectivo + turno.fondoInicial - r.devoluciones.efectivo)}`
+                : `+ fondo ${mxn(turno.fondoInicial)} = ${mxn(r.cobros.efectivo + turno.fondoInicial)}`
+            }
           />
           <TarjetaStat icono={Smartphone} titulo="Transferencias" valor={mxn(r.cobros.transferencia)} nota="según el sistema" />
           <TarjetaStat icono={CreditCard} titulo="Tarjeta" valor={mxn(r.cobros.tarjeta)} nota="según el sistema" />
@@ -248,6 +252,9 @@ function HojaCorte({ corte: c }: { corte: CorteDetalle }) {
       <dl className="mt-3 space-y-1 border-t border-dashed border-slate-300 pt-3">
         <Linea etiqueta="Fondo inicial" valor={mxn2(c.fondoInicial)} />
         <Linea etiqueta="Cobrado en efectivo" valor={mxn2(c.resumen.cobros.efectivo)} />
+        {!!c.resumen.devoluciones?.efectivo && (
+          <Linea etiqueta="Devuelto a clientes (abonos anulados)" valor={`−${mxn2(c.resumen.devoluciones.efectivo)}`} />
+        )}
         {c.salidas.map((s, i) => (
           <Linea key={i} etiqueta={`Salida: ${s.concepto}`} valor={`−${mxn2(s.monto)}`} />
         ))}
@@ -257,10 +264,7 @@ function HojaCorte({ corte: c }: { corte: CorteDetalle }) {
 
       <dl className="mt-3 space-y-1 border-t border-dashed border-slate-300 pt-3">
         <Linea etiqueta="Total cobrado" valor={`${mxn2(c.resumen.cobros.total)} (${c.resumen.cobros.cantidad})`} />
-        <Linea
-          etiqueta="Pedidos nuevos"
-          valor={`${mxn2(c.resumen.ventas.importe)} (${c.resumen.ventas.pedidos})`}
-        />
+        <Linea etiqueta="Pedidos nuevos" valor={`${mxn2(c.resumen.ventas.importe)} (${c.resumen.ventas.pedidos})`} />
         <Linea etiqueta="Piezas que entraron" valor={String(inv.compra + inv.taller + inv.otraEntrada + inv.devolucion)} />
         <Linea etiqueta="Piezas entregadas" valor={String(-inv.entrega)} />
         {(inv.ajusteMas !== 0 || inv.ajusteMenos !== 0) && (

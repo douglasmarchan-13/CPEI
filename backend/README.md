@@ -46,6 +46,17 @@ nuevas (`invitaciones`, `password_resets`) y crea el super admin. Se puede
 ejecutar más de una vez. Ejecútala **junto con** el despliegue de esta versión
 de la API (la anterior todavía usa el rol `admin`).
 
+Las siguientes migraciones se aplican en orden, cada una antes (o junto con) el
+despliegue de la API que la usa. Ninguna borra datos y todas se pueden repetir:
+
+| Migración | Qué agrega |
+| --- | --- |
+| `002_correo.sql` | Recuperación de contraseña por correo |
+| `003_invitaciones_multiempresa.sql` | Invitaciones a correos de otra empresa |
+| `004_clientes.sql` | Clientes (quien encarga los pedidos) |
+| `005_cortes_caja.sql` | Corte de caja por turno |
+| `006_anulaciones.sql` | Anular abonos y cancelar pedidos (sin borrar) |
+
 **Seguridad en Supabase:** el esquema activa RLS en todas las tablas sin
 políticas y les quita los permisos a `anon` y `authenticated`. Así nadie puede
 leer ni escribir datos con la llave pública de Supabase; todo pasa por esta API,
@@ -84,7 +95,18 @@ Sin `BREVO_API_KEY` no se envía nada: el enlace se escribe en la consola de la 
 
 Para una base existente ejecuta [`database/migraciones/002_correo.sql`](database/migraciones/002_correo.sql).
 
-Documentación interactiva (Swagger): **http://localhost:3000/api/docs**
+Documentación interactiva (Swagger): **http://localhost:3000/api/docs**.
+Solo se publica fuera de producción: con `NODE_ENV=production` (como en
+[`render.yaml`](../render.yaml)) la ruta no existe, salvo que pongas `API_DOCS=true`.
+
+### Seguridad en producción
+
+- `helmet` agrega las cabeceras de seguridad (HSTS, `nosniff`, sin `X-Powered-By`…).
+- Con `NODE_ENV=production` la API confía en **un** proxy (el de Render) para saber
+  la IP real de cada usuario. Así el límite de intentos de login (10 por minuto) y el
+  general (600 por minuto) se cuentan por persona y no se reparten entre todos.
+  Si cambias de proveedor, ajústalo con `TRUST_PROXY` (número de proxies, `0` = ninguno).
+- El chequeo de salud de Render usa `/api/salud`, que también comprueba la base de datos.
 
 ### Probar con un Postgres local (sin Supabase)
 
@@ -103,7 +125,39 @@ npm run start:prod   # correr lo compilado
 npm test             # pruebas de las reglas del negocio
 npm run typecheck    # revisar tipos
 npm run format       # dar formato al código
+npm run test:e2e     # pruebas de punta a punta contra una API real (ver abajo)
 ```
+
+### Pruebas de punta a punta
+
+[`e2e/`](e2e/) prueba la API completa: permisos por rol, anulaciones y caja,
+proveedores. Necesita una base de **prueba** con `schema.sql` + `seed.sql` y la API
+corriendo. **Nunca contra la base de producción**: crea, cancela y cierra cajas.
+
+```bash
+docker run -d --name cpei-prueba -e POSTGRES_PASSWORD=prueba -p 55432:5432 postgres:16-alpine
+docker exec -i cpei-prueba psql -U postgres < database/schema.sql
+docker exec -i cpei-prueba psql -U postgres < database/seed.sql
+npm run build
+DATABASE_URL=postgresql://postgres:prueba@localhost:55432/postgres PORT=3999 \
+  JWT_SECRET=un-secreto-local-de-mas-de-32-caracteres node dist/main &
+npm run test:e2e
+docker rm -f cpei-prueba
+```
+
+### Revisión automática (CI)
+
+En cada push a `main` y en cada pull request, GitHub Actions
+([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) revisa:
+
+- **Frontend:** formato, lint, tipos, pruebas y que compile.
+- **Backend:** formato, tipos, pruebas y que compile.
+- **Base de datos y API:** que `schema.sql`, `seed.sql` y todas las migraciones se
+  apliquen (las migraciones dos veces), arranca la API en modo producción, comprueba
+  que no publique Swagger y corre las pruebas de punta a punta. Usa un Postgres
+  desechable que solo existe durante la revisión.
+
+Si algo sale en rojo, no despliegues esa versión.
 
 ## Sesión
 
@@ -188,8 +242,11 @@ compras `C-0001` y cuentas `CP-0001`.
 | DELETE | `/pedidos/:folio/entregas/:entrega` | Deshacer una entrega |
 | POST | `/pedidos/:folio/taller` | Llegaron piezas del taller |
 | PATCH | `/pedidos/:folio/telefono` | Cambiar el WhatsApp |
+| POST | `/pedidos/:folio/abonos/:recibo/anular` | Anular un abono con motivo (se devuelve el dinero) |
+| POST | `/pedidos/:folio/cancelar` | Cancelar el pedido con motivo: anula sus abonos y libera lo apartado |
 | GET | `/recibos`, `/recibos/:folio` | Recibos; el detalle trae el mensaje y el enlace `wa.me` |
-| GET/POST/PATCH | `/proveedores` | Catálogo de proveedores con saldo pendiente |
+| GET | `/proveedores` | Catálogo de proveedores con saldo pendiente |
+| POST/PATCH | `/proveedores`, `/proveedores/:id` | Alta y edición con datos de pago (gerente). La CLABE se valida con su dígito de control |
 | GET/POST/PATCH | `/cuentas`, `/cuentas/:folio` | Cuentas por pagar (`?estado=pendientes\|pagadas\|vencidas\|por-vencer`) |
 | PATCH | `/cuentas/:folio/pago` | Marcar pagada / pendiente |
 | GET/POST | `/compras`, `/compras/:folio` | Compras de mercancía (entran al inventario y generan su cuenta) |
@@ -210,6 +267,19 @@ la empresa, igual que en el frontend.
 - Los folios son consecutivos por empresa y nunca se repiten (tabla `contadores`).
 - No se puede abonar más del saldo ni cancelar una compra si parte de su
   mercancía ya se entregó.
+- Los datos bancarios de un proveedor (RFC, banco, CLABE, crédito) solo los cambia
+  el gerente. Al capturar una cuenta o una compra solo se puede dar contacto,
+  teléfono y ciudad de un proveedor **nuevo**; nunca se sobrescribe lo que ya está
+  en el catálogo.
+- Los abonos y pedidos no se borran: se **anulan** o **cancelan** con fecha,
+  usuario y motivo. Un abono anulado deja de contar para el saldo, el dashboard
+  y la caja; un pedido cancelado deja de apartar inventario y de contar como venta.
+  Para cancelar un pedido primero hay que deshacer sus entregas.
+- Un vendedor solo anula o cancela lo del turno de caja abierto. Lo que ya está
+  en un corte cerrado lo corrige el gerente, y el corte del turno en curso lo
+  resta como devolución (el corte cerrado no cambia).
+- Abonos, anulaciones y cierres de caja comparten un candado por empresa: nada
+  queda a medias entre dos cortes.
 
 ## Estructura
 

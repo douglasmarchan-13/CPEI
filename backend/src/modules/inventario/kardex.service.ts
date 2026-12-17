@@ -73,9 +73,10 @@ export class KardexService {
   /** Piezas en tienda ya apartadas para pedidos (listas para retirar) */
   async apartadas(m: EntityManager, itemId: string, talla: Talla): Promise<number> {
     const filas: { n: number }[] = await m.query(
-      `select coalesce(sum(greatest(0, (cantidad - entregadas) - least(en_taller, cantidad - entregadas))), 0)::int as n
-         from pedido_items
-        where item_id = $1 and talla = $2`,
+      `select coalesce(sum(greatest(0, (pi.cantidad - pi.entregadas) - least(pi.en_taller, pi.cantidad - pi.entregadas))), 0)::int as n
+         from pedido_items pi
+         join pedidos p on p.id = pi.pedido_id
+        where pi.item_id = $1 and pi.talla = $2 and p.cancelado_en is null`,
       [itemId, talla],
     )
     return filas[0].n

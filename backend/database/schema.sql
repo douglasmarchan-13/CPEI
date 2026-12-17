@@ -303,14 +303,20 @@ create table pedidos (
   fecha           timestamptz not null default now(),
   usuario_id      uuid references usuarios (id) on delete set null,
   cliente_id      uuid references clientes (id) on delete set null,
+  -- Cancelación (null = vigente): ya no aparta inventario ni cuenta como venta
+  cancelado_en        timestamptz,
+  cancelado_por       uuid references usuarios (id) on delete set null,
+  motivo_cancelacion  text,
   creado_en       timestamptz not null default now(),
   actualizado_en  timestamptz not null default now(),
   unique (empresa_id, folio),
-  foreign key (empresa_id, escuela_id) references escuelas (empresa_id, id) deferrable initially deferred
+  foreign key (empresa_id, escuela_id) references escuelas (empresa_id, id) deferrable initially deferred,
+  constraint pedidos_cancelacion_check check (cancelado_en is null or length(trim(coalesce(motivo_cancelacion, ''))) > 0)
 );
 create index pedidos_empresa_fecha_idx on pedidos (empresa_id, fecha desc);
 create index pedidos_escuela_idx on pedidos (escuela_id);
 create index pedidos_cliente_idx on pedidos (cliente_id, fecha desc);
+create index pedidos_empresa_cancelado_idx on pedidos (empresa_id, cancelado_en) where cancelado_en is not null;
 -- Dashboard del gerente filtrado por vendedor
 create index pedidos_empresa_usuario_fecha_idx on pedidos (empresa_id, usuario_id, fecha desc);
 comment on column pedidos.usuario_id is 'Vendedor que levantó el pedido';
@@ -345,8 +351,14 @@ create table abonos (
   monto       numeric(12, 2) not null check (monto > 0),
   metodo      text not null check (metodo in ('Efectivo', 'Transferencia', 'Tarjeta')),
   usuario_id  uuid references usuarios (id) on delete set null,
-  unique (empresa_id, folio)
+  -- Anulación (null = vigente): el dinero se devolvió al cliente
+  anulado_en        timestamptz,
+  anulado_por       uuid references usuarios (id) on delete set null,
+  motivo_anulacion  text,
+  unique (empresa_id, folio),
+  constraint abonos_anulacion_check check (anulado_en is null or length(trim(coalesce(motivo_anulacion, ''))) > 0)
 );
+create index abonos_empresa_anulado_idx on abonos (empresa_id, anulado_en) where anulado_en is not null;
 create index abonos_pedido_idx on abonos (pedido_id, fecha);
 create index abonos_empresa_fecha_idx on abonos (empresa_id, fecha desc);
 create index abonos_empresa_usuario_fecha_idx on abonos (empresa_id, usuario_id, fecha desc);

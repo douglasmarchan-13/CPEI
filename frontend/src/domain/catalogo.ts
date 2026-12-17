@@ -86,6 +86,8 @@ export interface CatalogoEmpresa {
   tienda: { nombre: string; direccion: string; telefono: string; rfc: string }
   escuelas: (Escuela & { activa?: boolean; pedidosConSaldo?: number })[]
   prendas: { id: string; nombre: string; aumentoPorTalla: number; activa?: boolean }[]
+  /** Catálogo de proveedores con contacto y datos de pago */
+  proveedores?: import('./tipos').Proveedor[]
 }
 
 /** Pedidos con saldo de cada escuela (se muestran en el selector de escuela) */
@@ -93,6 +95,9 @@ export const PEDIDOS_CON_SALDO: Record<EscuelaId, number> = {}
 
 /** Prendas activas de la empresa (para dar de alta artículos) */
 export const PRENDAS_EMPRESA: CatalogoEmpresa['prendas'] = []
+
+/** Proveedores de la empresa (activos e inactivos) */
+export const PROVEEDORES_EMPRESA: NonNullable<CatalogoEmpresa['proveedores']> = []
 
 /** Cambia el catálogo fijo por el de la empresa con sesión iniciada */
 export function aplicarCatalogo(c: CatalogoEmpresa) {
@@ -110,4 +115,5 @@ export function aplicarCatalogo(c: CatalogoEmpresa) {
   for (const k of Object.keys(AUMENTO_POR_TALLA)) delete AUMENTO_POR_TALLA[k]
   for (const p of c.prendas) AUMENTO_POR_TALLA[p.nombre] = p.aumentoPorTalla
   PRENDAS_EMPRESA.splice(0, PRENDAS_EMPRESA.length, ...c.prendas.filter((p) => p.activa !== false))
+  PROVEEDORES_EMPRESA.splice(0, PROVEEDORES_EMPRESA.length, ...(c.proveedores ?? []))
 }

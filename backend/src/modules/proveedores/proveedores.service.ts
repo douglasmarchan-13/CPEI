@@ -10,13 +10,13 @@ import type { Autor } from '../inventario/kardex.service'
 import type {
   ActualizarCuentaDto,
   ActualizarProveedorDto,
-  ContactoProveedorDto,
+  ContactoBasicoDto,
   CrearProveedorDto,
   FiltroCuentasDto,
   MarcarCuentaDto,
   NuevaCuentaDto,
 } from './proveedores.dto'
-import { contactoDe, mapCuentaConEstado, mapProveedor, type ContactoProveedor } from './proveedores.mapper'
+import { mapCuentaConEstado, mapProveedor } from './proveedores.mapper'
 
 /** Datos para registrar una cuenta (desde la pantalla o desde una compra) */
 export interface NuevaCuenta {
@@ -28,10 +28,12 @@ export interface NuevaCuenta {
   compra: Date
   vence: Date
   notas?: string | null
-  info?: ContactoProveedorDto
+  info?: ContactoBasicoDto
 }
 
 const CAMPOS_CONTACTO = ['contacto', 'tel', 'ciudad', 'rfc', 'banco', 'clabe', 'credito'] as const
+/** Lo que se puede capturar de paso al registrar una cuenta o una compra */
+const CAMPOS_BASICOS = ['contacto', 'tel', 'ciudad'] as const
 
 @Injectable()
 export class ProveedoresService {
@@ -65,7 +67,7 @@ export class ProveedoresService {
     const repo = this.db.getRepository(Proveedor)
     const nombre = dto.nombre.trim()
     if (await repo.existsBy({ empresaId: s.empresaId, nombre })) throw new ConflictException(`Ya existe el proveedor "${nombre}"`)
-    const p = repo.create({ empresaId: s.empresaId, nombre, activo: true, ...contactoLimpio(dto) })
+    const p = repo.create({ empresaId: s.empresaId, nombre, activo: true, ...contactoLimpio(dto, CAMPOS_CONTACTO) })
     return mapProveedor(await repo.save(p))
   }
 
@@ -85,24 +87,26 @@ export class ProveedoresService {
     return mapProveedor(await repo.save(p))
   }
 
-  /** Contactos por nombre, como CONTACTOS_PROVEEDORES del frontend */
-  async contactos(m: EntityManager, empresaId: string): Promise<Record<string, ContactoProveedor>> {
-    const lista = await m.find(Proveedor, { where: { empresaId }, order: { nombre: 'ASC' } })
-    return Object.fromEntries(lista.map((p) => [p.nombre, contactoDe(p)]))
+  /** Catálogo de proveedores de la empresa (para /datos), activos primero */
+  async catalogo(m: EntityManager, empresaId: string) {
+    const lista = await m.find(Proveedor, { where: { empresaId }, order: { activo: 'DESC', nombre: 'ASC' } })
+    return lista.map(mapProveedor)
   }
 
   /**
    * Busca el proveedor por nombre; si no existe lo da de alta.
-   * Los datos de contacto que se manden completan o actualizan los del catálogo.
+   * Del contacto básico que se mande (contacto, teléfono, ciudad) solo se llena lo que le falte:
+   * nunca sobrescribe lo que ya está en el catálogo. Los datos bancarios no se tocan aquí.
    */
-  async resolver(m: EntityManager, empresaId: string, nombre: string, info?: ContactoProveedorDto): Promise<Proveedor> {
+  async resolver(m: EntityManager, empresaId: string, nombre: string, info?: ContactoBasicoDto): Promise<Proveedor> {
     const limpio = nombre.trim()
     if (!limpio) throw new BadRequestException('Indica el proveedor')
-    const datos = contactoLimpio(info)
+    const datos = contactoLimpio(info, CAMPOS_BASICOS)
     const existente = await m.findOneBy(Proveedor, { empresaId, nombre: limpio })
     if (!existente) return m.save(m.create(Proveedor, { empresaId, nombre: limpio, activo: true, ...datos }))
-    if (Object.keys(datos).length) {
-      Object.assign(existente, datos)
+    const faltantes = Object.fromEntries(Object.entries(datos).filter(([k]) => !existente[k as (typeof CAMPOS_BASICOS)[number]]))
+    if (Object.keys(faltantes).length) {
+      Object.assign(existente, faltantes)
       return m.save(existente)
     }
     return existente
@@ -212,10 +216,13 @@ export class ProveedoresService {
   }
 }
 
-/** Solo los campos de contacto con valor, sin espacios de sobra */
-function contactoLimpio(info?: ContactoProveedorDto): Partial<Record<(typeof CAMPOS_CONTACTO)[number], string>> {
-  const r: Partial<Record<(typeof CAMPOS_CONTACTO)[number], string>> = {}
-  for (const k of CAMPOS_CONTACTO) {
+/** Solo los campos con valor, sin espacios de sobra */
+function contactoLimpio<K extends (typeof CAMPOS_CONTACTO)[number]>(
+  info: Partial<Record<K, string>> | undefined,
+  campos: readonly K[],
+): Partial<Record<K, string>> {
+  const r: Partial<Record<K, string>> = {}
+  for (const k of campos) {
     const v = info?.[k]?.trim()
     if (v) r[k] = v
   }

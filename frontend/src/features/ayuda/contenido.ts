@@ -4,6 +4,7 @@
  */
 import {
   Ban,
+  BookUser,
   Boxes,
   Calculator,
   CircleDollarSign,
@@ -70,8 +71,15 @@ export const AYUDAS: Record<string, AyudaModulo> = {
         titulo: 'Entregar',
         texto: 'Marca qué prendas se lleva hoy. Te avisa si entregas más de lo que ha pagado.',
       },
+      {
+        icono: Ban,
+        titulo: 'Corregir un error',
+        texto:
+          'Con "Corregir" anulas un abono mal capturado o cancelas el pedido completo; siempre escribes el motivo y nada se borra. Devuélvele el dinero al cliente. Si el abono ya está en un corte de caja cerrado, solo el gerente puede anularlo y la caja de este turno lo resta como devolución.',
+      },
     ],
-    consejo: 'Las prendas apartadas siguen en tienda; solo se descuentan del inventario al entregarlas.',
+    consejo:
+      'Las prendas apartadas siguen en tienda; solo se descuentan del inventario al entregarlas. Para cancelar un pedido del que ya se llevaron prendas, primero deshaz esas entregas.',
   },
   '/recibo': {
     icono: ReceiptText,
@@ -119,6 +127,12 @@ export const AYUDAS: Record<string, AyudaModulo> = {
         icono: Plus,
         titulo: 'Nueva cuenta',
         texto: 'Para telas, maquila, bordado y otros insumos que no entran al inventario.',
+      },
+      {
+        icono: BookUser,
+        titulo: 'Directorio de proveedores',
+        texto:
+          'Contacto y datos para transferir de cada proveedor. Solo el gerente agrega proveedores y cambia su CLABE; el sistema revisa que la CLABE esté bien escrita antes de guardarla.',
       },
     ],
     consejo:

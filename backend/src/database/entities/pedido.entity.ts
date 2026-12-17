@@ -54,6 +54,16 @@ export class Pedido {
   @JoinColumn({ name: 'cliente_id' })
   cliente: Cliente | null
 
+  /** Cuándo se canceló (null = vigente) */
+  @Column('timestamptz', { name: 'cancelado_en', nullable: true })
+  canceladoEn: Date | null
+
+  @Column('uuid', { name: 'cancelado_por', nullable: true })
+  canceladoPor: string | null
+
+  @Column('text', { name: 'motivo_cancelacion', nullable: true })
+  motivoCancelacion: string | null
+
   @OneToMany(() => PedidoItem, (i) => i.pedido)
   items: PedidoItem[]
 

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { excesoSobreAbonado, valorEntregado } from './pedidos'
+import { datosRecibo, estadoPago, excesoSobreAbonado, saldoPedido, todosLosRecibos, valorEntregado } from './pedidos'
+import { apartadas } from './inventario'
+import type { Datos } from './tipos'
 import type { Pedido } from './tipos'
 
 const pedido = (abonado: number, entregadas = 0): Pedido => ({
@@ -33,5 +35,26 @@ describe('entregar más de lo abonado', () => {
 
   it('sin abonos, cualquier entrega es exceso', () => {
     expect(excesoSobreAbonado(pedido(0), [0, 1])).toBe(350)
+  })
+})
+
+describe('abonos anulados y pedidos cancelados', () => {
+  const anulado = { fecha: '2026-11-14', motivo: 'Se capturó dos veces' }
+
+  it('un abono anulado no cuenta para el saldo ni sale en los recibos', () => {
+    const p = pedido(400)
+    p.abonos.push({ folio: 'R-2', fecha: '2026-11-14', monto: 300, metodo: 'Efectivo', anulado })
+    expect(saldoPedido(p)).toBe(350)
+    expect(datosRecibo(p, 'R-2')).toBeNull()
+    expect(todosLosRecibos([p]).map((r) => r.abono.folio)).toEqual(['R-1'])
+  })
+
+  it('un pedido cancelado no tiene saldo ni aparta inventario', () => {
+    const p = { ...pedido(0), cancelado: anulado }
+    expect(saldoPedido(p)).toBe(0)
+    expect(estadoPago(p)).toBe('cancelado')
+    const d = { pedidos: [p, pedido(0)] } as unknown as Datos
+    // Solo el pedido vigente aparta sus 2 playeras
+    expect(apartadas(d, 'bj', 'Playera', 8)).toBe(2)
   })
 })

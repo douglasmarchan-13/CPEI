@@ -1,5 +1,6 @@
-import { Type } from 'class-transformer'
+import { Transform, Type } from 'class-transformer'
 import {
+  ValidateBy,
   IsBoolean,
   IsIn,
   IsISO8601,
@@ -12,20 +13,38 @@ import {
   MinLength,
   ValidateNested,
 } from 'class-validator'
+import { clabeValida } from '../../common/clabe'
 import { TIPOS_COMPRA, TIPOS_CUENTA_MANUAL, type TipoCompra } from '../../common/dominio'
 
-/** Datos de contacto y pago de un proveedor (todos opcionales) */
-export class ContactoProveedorDto {
+const soloDigitos = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.replace(/\D/g, '') : value)
+const mayusculasSinEspacios = ({ value }: { value: unknown }) =>
+  typeof value === 'string' ? value.replace(/\s/g, '').toUpperCase() : value
+
+/** CLABE de 18 dígitos con dígito de control correcto (o vacía para borrarla) */
+const EsClabe = () =>
+  ValidateBy({
+    name: 'esClabe',
+    validator: {
+      validate: (v: unknown) => v === '' || (typeof v === 'string' && clabeValida(v)),
+      defaultMessage: () => 'La CLABE no es válida: deben ser 18 dígitos y el último no coincide. Revísala.',
+    },
+  })
+
+/**
+ * Contacto básico de un proveedor (todos opcionales). Es lo único que se puede
+ * mandar al capturar una cuenta o una compra: los datos bancarios solo los cambia el gerente.
+ */
+export class ContactoBasicoDto {
   /** @example Ing. Raúl Guzmán */
   @IsOptional()
   @IsString()
   @MaxLength(120)
   contacto?: string
 
-  /** @example 4454571208 */
+  /** WhatsApp o teléfono a 10 dígitos. @example 4454571208 */
   @IsOptional()
-  @IsString()
-  @MaxLength(30)
+  @Transform(soloDigitos)
+  @Matches(/^(\d{10})?$/, { message: 'El teléfono debe tener 10 dígitos' })
   tel?: string
 
   /** @example Moroleón, Gto. */
@@ -33,10 +52,14 @@ export class ContactoProveedorDto {
   @IsString()
   @MaxLength(120)
   ciudad?: string
+}
 
+/** Contacto y datos de pago de un proveedor (todos opcionales) */
+export class ContactoProveedorDto extends ContactoBasicoDto {
+  /** 12 (empresa) o 13 (persona) caracteres. @example TFM120815KP3 */
   @IsOptional()
-  @IsString()
-  @MaxLength(20)
+  @Transform(mayusculasSinEspacios)
+  @Matches(/^([A-ZÑ&]{3,4}\d{6}[A-Z\d]{3})?$/, { message: 'El RFC no tiene el formato correcto (12 o 13 caracteres)' })
   rfc?: string
 
   @IsOptional()
@@ -44,9 +67,10 @@ export class ContactoProveedorDto {
   @MaxLength(60)
   banco?: string
 
-  /** 18 dígitos. @example 012225001145678931 */
+  /** 18 dígitos con dígito de control. @example 002010077777777771 */
   @IsOptional()
-  @Matches(/^(\d{18})?$/, { message: 'La CLABE debe tener 18 dígitos' })
+  @Transform(soloDigitos)
+  @EsClabe()
   clabe?: string
 
   /** @example 30 días */
@@ -116,11 +140,11 @@ export class NuevaCuentaDto {
   @MaxLength(500)
   notas?: string
 
-  /** Datos de contacto (para proveedores nuevos o para completarlos) */
+  /** Contacto básico para un proveedor nuevo (o para completar lo que le falte; nunca sobrescribe) */
   @IsOptional()
   @ValidateNested()
-  @Type(() => ContactoProveedorDto)
-  info?: ContactoProveedorDto
+  @Type(() => ContactoBasicoDto)
+  info?: ContactoBasicoDto
 }
 
 export class ActualizarCuentaDto {

@@ -1,4 +1,4 @@
-import { Banknote, Boxes, CreditCard, PackageCheck, ShoppingCart, Smartphone, Users, type LucideIcon } from 'lucide-react'
+import { Banknote, Boxes, CreditCard, PackageCheck, ShoppingCart, Smartphone, Undo2, Users, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { NOMBRE_CATEGORIA, type CategoriaMovimiento, type ResumenTurno } from '../../domain/caja'
 import type { MetodoPago } from '../../domain/tipos'
@@ -14,7 +14,9 @@ export function Diferencia({ valor, className = '' }: { valor: number; className
       : valor < 0
         ? [`Falta ${mxn2(-valor)}`, 'bg-red-100 text-red-800']
         : [`Sobra ${mxn2(valor)}`, 'bg-amber-100 text-amber-800']
-  return <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-bold whitespace-nowrap ${color} ${className}`}>{texto}</span>
+  return (
+    <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-bold whitespace-nowrap ${color} ${className}`}>{texto}</span>
+  )
 }
 
 const COLOR_CATEGORIA: Record<CategoriaMovimiento, string> = {
@@ -111,6 +113,53 @@ export function DetalleTurno({ resumen: r }: { resumen: ResumenTurno }) {
         </ul>
       </Seccion>
 
+      {!!(r.anulaciones?.length || r.cancelaciones?.length) && (
+        <Seccion
+          icono={Undo2}
+          titulo={`Correcciones${r.devoluciones?.total ? ` · devuelto ${mxn2(r.devoluciones.total)}` : ''}`}
+          cuenta={(r.anulaciones?.length ?? 0) + (r.cancelaciones?.length ?? 0)}
+        >
+          <ul className="divide-y divide-slate-100 text-sm">
+            {r.anulaciones?.map((a) => (
+              <li key={a.folio} className="flex items-center gap-3 py-2">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold text-slate-800">
+                    Abono anulado {a.folio} · {a.alumno}
+                  </span>
+                  <span className="block text-xs text-slate-500">
+                    {a.pedido} · {a.motivo} · {fHora(a.anuladoEn)}
+                    {quien(a.usuario)}
+                  </span>
+                </span>
+                <span className="text-right">
+                  <span className={`block font-bold ${a.devolucion ? 'text-red-700' : 'text-slate-400 line-through'}`}>
+                    {a.devolucion ? `−${mxn2(a.monto)}` : mxn2(a.monto)}
+                  </span>
+                  <span className="block text-xs text-slate-500">
+                    {a.metodo}
+                    {a.devolucion ? ' · de un corte anterior' : ' · no cuenta'}
+                  </span>
+                </span>
+              </li>
+            ))}
+            {r.cancelaciones?.map((p) => (
+              <li key={p.folio} className="flex items-center gap-3 py-2">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold text-slate-800">
+                    Pedido cancelado {p.folio} · {p.alumno}
+                  </span>
+                  <span className="block text-xs text-slate-500">
+                    {p.motivo} · {fHora(p.fecha)}
+                    {quien(p.usuario)}
+                  </span>
+                </span>
+                <span className="font-bold text-slate-400 line-through">{mxn2(p.total)}</span>
+              </li>
+            ))}
+          </ul>
+        </Seccion>
+      )}
+
       <Seccion icono={Users} titulo={`Pedidos nuevos · ${mxn2(r.ventas.importe)}`} cuenta={r.ventas.pedidos}>
         <ul className="divide-y divide-slate-100 text-sm">
           {r.ventas.lista.map((p) => (
@@ -129,7 +178,9 @@ export function DetalleTurno({ resumen: r }: { resumen: ResumenTurno }) {
       </Seccion>
 
       <Seccion icono={Boxes} titulo="Movimientos de inventario" cuenta={inv.lista.length}>
-        {resumenInventario.length > 0 && <p className="mb-2 text-sm font-semibold text-slate-700">{resumenInventario.join(' · ')} piezas</p>}
+        {resumenInventario.length > 0 && (
+          <p className="mb-2 text-sm font-semibold text-slate-700">{resumenInventario.join(' · ')} piezas</p>
+        )}
         <ul className="divide-y divide-slate-100 text-sm">
           {inv.lista.map((m, i) => (
             <li key={i} className="flex items-center gap-3 py-2">

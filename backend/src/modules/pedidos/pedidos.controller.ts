@@ -1,7 +1,16 @@
-import { Body, Controller, DefaultValuePipe, Delete, Get, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common'
+import { Body, Controller, DefaultValuePipe, Delete, Get, HttpCode, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common'
 import { ApiBearerAuth, ApiQuery, ApiTags } from '@nestjs/swagger'
 import { SesionActual, type Sesion } from '../../common/sesion'
-import { AbonoDto, EntregaDto, FiltroPedidosDto, NuevoPedidoDto, PlanearPedidoDto, RecibirTallerDto, TelefonoDto } from './pedidos.dto'
+import {
+  AbonoDto,
+  EntregaDto,
+  FiltroPedidosDto,
+  MotivoDto,
+  NuevoPedidoDto,
+  PlanearPedidoDto,
+  RecibirTallerDto,
+  TelefonoDto,
+} from './pedidos.dto'
 import { PedidosService } from './pedidos.service'
 
 @ApiTags('Pedidos')
@@ -42,6 +51,27 @@ export class PedidosController {
   @Post(':folio/abonos')
   abonar(@SesionActual() s: Sesion, @Param('folio') folio: string, @Body() dto: AbonoDto) {
     return this.pedidos.registrarAbono(s, folio, dto)
+  }
+
+  /**
+   * Anula un abono capturado por error (se devuelve el dinero). No se borra: queda con fecha, quién y motivo.
+   * Un vendedor solo anula abonos del turno abierto; si el abono ya está en un corte cerrado, lo anula el gerente
+   * y el corte del turno actual lo resta como devolución.
+   */
+  @Post(':folio/abonos/:recibo/anular')
+  @HttpCode(200)
+  anularAbono(@SesionActual() s: Sesion, @Param('folio') folio: string, @Param('recibo') recibo: string, @Body() dto: MotivoDto) {
+    return this.pedidos.anularAbono(s, folio, recibo, dto.motivo)
+  }
+
+  /**
+   * Cancela el pedido: anula sus abonos (se devuelve el dinero) y libera lo apartado.
+   * Antes hay que deshacer las entregas. Un vendedor solo cancela pedidos del turno abierto.
+   */
+  @Post(':folio/cancelar')
+  @HttpCode(200)
+  cancelar(@SesionActual() s: Sesion, @Param('folio') folio: string, @Body() dto: MotivoDto) {
+    return this.pedidos.cancelar(s, folio, dto.motivo)
   }
 
   /** Entrega prendas listas y las descuenta del inventario */

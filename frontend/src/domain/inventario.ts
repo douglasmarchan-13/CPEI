@@ -8,7 +8,7 @@ export function itemInventarioDe(d: Datos, escuela: EscuelaId, prenda: string): 
 
 function sumarPedidos(d: Datos, escuela: EscuelaId, prenda: string, talla: Talla, f: typeof piezasListas) {
   return d.pedidos
-    .filter((p) => p.escuela === escuela)
+    .filter((p) => p.escuela === escuela && !p.cancelado)
     .flatMap((p) => p.items)
     .filter((i) => i.prenda === prenda && i.talla === talla)
     .reduce((s, i) => s + f(i), 0)

@@ -33,4 +33,14 @@ export class Abono {
 
   @Column('uuid', { name: 'usuario_id', nullable: true })
   usuarioId: string | null
+
+  /** Cuándo se anuló (null = vigente) */
+  @Column('timestamptz', { name: 'anulado_en', nullable: true })
+  anuladoEn: Date | null
+
+  @Column('uuid', { name: 'anulado_por', nullable: true })
+  anuladoPor: string | null
+
+  @Column('text', { name: 'motivo_anulacion', nullable: true })
+  motivoAnulacion: string | null
 }

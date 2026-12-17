@@ -32,7 +32,18 @@ export function ReciboPage() {
     const tel = /^[\d\s-]+$/.test(q) ? soloDigitos(q) : ''
     return recibos.filter(({ pedido: p, abono: a }) => {
       const texto = normalizar(
-        [a.folio, p.id, p.alumno, p.tutor, p.grado, escuelaDe(p.escuela).nombre, a.metodo, fCorta(a.fecha), mxn(a.monto), String(a.monto)].join(' '),
+        [
+          a.folio,
+          p.id,
+          p.alumno,
+          p.tutor,
+          p.grado,
+          escuelaDe(p.escuela).nombre,
+          a.metodo,
+          fCorta(a.fecha),
+          mxn(a.monto),
+          String(a.monto),
+        ].join(' '),
       )
       return texto.includes(q) || (tel.length >= 4 && p.tel.includes(tel))
     })

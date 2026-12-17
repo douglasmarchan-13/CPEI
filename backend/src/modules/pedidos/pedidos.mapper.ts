@@ -15,6 +15,7 @@ export function mapPedido(p: Pedido) {
     escuela: p.escuela.clave,
     grado: p.grado,
     fecha: p.fecha,
+    cancelado: p.canceladoEn ? { fecha: p.canceladoEn, motivo: p.motivoCancelacion ?? '' } : null,
     items: [...p.items]
       .sort((a, b) => a.indice - b.indice)
       .map((i) => ({
@@ -27,7 +28,13 @@ export function mapPedido(p: Pedido) {
       })),
     abonos: [...p.abonos]
       .sort((a, b) => ms(a.fecha) - ms(b.fecha) || a.folio.localeCompare(b.folio))
-      .map((a) => ({ folio: a.folio, fecha: a.fecha, monto: a.monto, metodo: a.metodo })),
+      .map((a) => ({
+        folio: a.folio,
+        fecha: a.fecha,
+        monto: a.monto,
+        metodo: a.metodo,
+        anulado: a.anuladoEn ? { fecha: a.anuladoEn, motivo: a.motivoAnulacion ?? '' } : null,
+      })),
     entregas: [...p.entregas]
       .sort((a, b) => ms(a.fecha) - ms(b.fecha) || a.folio.localeCompare(b.folio))
       .map((e) => ({

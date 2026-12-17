@@ -7,11 +7,12 @@ import { abonadoPedido, estaPagado, listasParaEntregar, porSurtir, saldoPedido, 
 import { useAviso, useDatos, useUi } from '../../store/contextos'
 import { mxn, normalizar, plural } from '../../utils/formato'
 import { AbonoHoja } from './AbonoHoja'
+import { CorreccionesHoja } from './CorreccionesHoja'
 import { EntregaHoja } from './EntregaHoja'
 import { NuevoPedidoHoja } from './NuevoPedidoHoja'
 import { PedidoCard } from './PedidoCard'
 
-type Filtro = 'todos' | 'saldo' | 'pagado' | 'taller'
+type Filtro = 'todos' | 'saldo' | 'pagado' | 'taller' | 'cancelados'
 
 export function PedidosPage() {
   const { datos } = useDatos()
@@ -23,10 +24,11 @@ export function PedidosPage() {
   const [filtro, setFiltro] = useState<Filtro>('todos')
   const [abonoDe, setAbonoDe] = useState<string | null>(null)
   const [entregaDe, setEntregaDe] = useState<string | null>(null)
+  const [corregirDe, setCorregirDe] = useState<string | null>(null)
   const [nuevo, setNuevo] = useState(false)
 
   // datos.pedidos ya viene solo con los de la escuela activa
-  const base = useMemo(() => {
+  const encontrados = useMemo(() => {
     const q = normalizar(busqueda.trim())
     return datos.pedidos.filter((p) => {
       if (!q) return true
@@ -34,11 +36,24 @@ export function PedidosPage() {
       return normalizar(texto).includes(q)
     })
   }, [datos.pedidos, busqueda])
+  // Los cancelados no cuentan en las cifras ni en las demás pestañas
+  const base = encontrados.filter((p) => !p.cancelado)
+  const cancelados = encontrados.filter((p) => p.cancelado)
 
   const conSaldo = base.filter((p) => !estaPagado(p))
   const pagados = base.filter(estaPagado)
   const enTaller = base.filter((p) => porSurtir(p) > 0)
-  const lista = (filtro === 'saldo' ? conSaldo : filtro === 'pagado' ? pagados : filtro === 'taller' ? enTaller : base)
+  const lista = (
+    filtro === 'saldo'
+      ? conSaldo
+      : filtro === 'pagado'
+        ? pagados
+        : filtro === 'taller'
+          ? enTaller
+          : filtro === 'cancelados'
+            ? cancelados
+            : base
+  )
     .slice()
     .sort((a, b) => Number(estaPagado(a)) - Number(estaPagado(b)) || new Date(b.fecha).getTime() - new Date(a.fecha).getTime())
 
@@ -102,6 +117,9 @@ export function PedidosPage() {
             { valor: 'saldo', etiqueta: 'Saldo', cuenta: conSaldo.length },
             { valor: 'pagado', etiqueta: 'Pagados', cuenta: pagados.length },
             { valor: 'taller', etiqueta: 'Taller', cuenta: enTaller.length },
+            ...(cancelados.length || filtro === 'cancelados'
+              ? [{ valor: 'cancelados' as const, etiqueta: 'Cancelados', cuenta: cancelados.length }]
+              : []),
           ]}
         />
       </div>
@@ -115,6 +133,7 @@ export function PedidosPage() {
               onAbonar={() => setAbonoDe(p.id)}
               onVerRecibo={() => verRecibo(p.id)}
               onEntregar={() => setEntregaDe(p.id)}
+              onCorregir={() => setCorregirDe(p.id)}
             />
           ))
         ) : (
@@ -131,6 +150,7 @@ export function PedidosPage() {
       <BotonFlotante etiqueta="Nuevo pedido" onClick={() => setNuevo(true)} />
       <AbonoHoja pedidoId={abonoDe} onCerrar={() => setAbonoDe(null)} />
       <EntregaHoja pedidoId={entregaDe} onCerrar={() => setEntregaDe(null)} />
+      <CorreccionesHoja pedidoId={corregirDe} onCerrar={() => setCorregirDe(null)} />
       <NuevoPedidoHoja abierta={nuevo} onCerrar={() => setNuevo(false)} />
     </div>
   )

@@ -45,6 +45,30 @@ describe('pedidos', () => {
   it('sin abonos queda "sin-abono"', () => {
     expect(estadoPago({ ...pedido, abonos: [] })).toBe('sin-abono')
   })
+
+  it('un abono anulado deja de contar para el saldo y el recibo', () => {
+    const conAnulado: PedidoCalculo = {
+      ...pedido,
+      abonos: pedido.abonos.map((a) => (a.folio === 'R-1207' ? { ...a, anulado: { fecha: '2026-11-23', motivo: 'Doble' } } : a)),
+    }
+    expect(resumenPedido(conAnulado)).toMatchObject({ abonado: 400, saldo: 1130, estado: 'abonando' })
+    expect(datosRecibo(conAnulado, 'R-1207')).toBeNull()
+    expect(datosRecibo(conAnulado, 'R-1203')).toMatchObject({ numero: 1, de: 1, saldoRestante: 1130 })
+    const todosAnulados = { ...conAnulado, abonos: conAnulado.abonos.map((a) => ({ ...a, anulado: true })) }
+    expect(estadoPago(todosAnulados)).toBe('sin-abono')
+  })
+
+  it('un pedido cancelado no tiene saldo ni piezas pendientes', () => {
+    expect(resumenPedido({ ...pedido, cancelado: { fecha: '2026-11-25', motivo: 'Cambio de escuela' } })).toEqual({
+      total: 1530,
+      abonado: 700,
+      saldo: 0,
+      estado: 'cancelado',
+      porRetirar: 0,
+      listasParaEntregar: 0,
+      porSurtir: 0,
+    })
+  })
 })
 
 describe('precios y fechas', () => {

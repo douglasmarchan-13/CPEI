@@ -7,6 +7,7 @@ import type { Sesion } from '../../common/sesion'
 import { siguienteFolio } from '../../database/folios'
 import { categoriaDe, cuadrarCaja, resumirPeriodo, type DatosPeriodo, type ResumenPeriodo } from './caja.calculos'
 import type { FiltroCortesDto, NuevoCorteDto } from './caja.dto'
+import { bloquearCaja } from './caja.turno'
 
 const n = (v: unknown) => Number(v ?? 0)
 type Fila = Record<string, unknown>
@@ -71,7 +72,8 @@ export class CajaService {
   /** Ventas, cobros y movimientos de inventario de la empresa en [desde, hasta) */
   private async datosPeriodo(m: EntityManager, empresaId: string, desde: Date, hasta: Date): Promise<DatosPeriodo> {
     const p = [empresaId, desde, hasta]
-    const [cobros, ventas, movimientos, compras, entregas]: Fila[][] = await Promise.all([
+    const [cobros, ventas, movimientos, compras, entregas, anulaciones, cancelaciones]: Fila[][] = await Promise.all([
+      // Un abono anulado dentro del periodo no cuenta (se devolvió en el mismo turno)
       m.query(
         `select a.folio, a.fecha, a.monto, a.metodo, pe.folio as pedido, pe.alumno, es.corto as escuela, u.nombre as usuario
            from abonos a
@@ -79,6 +81,7 @@ export class CajaService {
            join escuelas es on es.id = pe.escuela_id
            left join usuarios u on u.id = a.usuario_id
           where a.empresa_id = $1 and a.fecha >= $2 and a.fecha < $3
+            and (a.anulado_en is null or a.anulado_en >= $3)
           order by a.fecha, a.folio`,
         p,
       ),
@@ -90,6 +93,7 @@ export class CajaService {
            left join usuarios u on u.id = pe.usuario_id
            left join pedido_items i on i.pedido_id = pe.id
           where pe.empresa_id = $1 and pe.fecha >= $2 and pe.fecha < $3
+            and (pe.cancelado_en is null or pe.cancelado_en >= $3)
           group by pe.id, es.corto, u.nombre
           order by pe.fecha`,
         p,
@@ -128,6 +132,25 @@ export class CajaService {
            left join usuarios u on u.id = e.usuario_id
           where e.empresa_id = $1 and e.fecha >= $2 and e.fecha < $3
           order by e.fecha`,
+        p,
+      ),
+      m.query(
+        `select a.folio, a.fecha, a.monto, a.metodo, a.anulado_en, a.motivo_anulacion, pe.folio as pedido, pe.alumno,
+                u.nombre as usuario, (a.fecha < $2) as devolucion
+           from abonos a
+           join pedidos pe on pe.id = a.pedido_id
+           left join usuarios u on u.id = a.anulado_por
+          where a.empresa_id = $1 and a.anulado_en >= $2 and a.anulado_en < $3
+          order by a.anulado_en, a.folio`,
+        p,
+      ),
+      m.query(
+        `select pe.folio, pe.alumno, pe.cancelado_en, pe.motivo_cancelacion, u.nombre as usuario,
+                (select coalesce(sum(i.cantidad * i.precio_unitario), 0) from pedido_items i where i.pedido_id = pe.id) as total
+           from pedidos pe
+           left join usuarios u on u.id = pe.cancelado_por
+          where pe.empresa_id = $1 and pe.cancelado_en >= $2 and pe.cancelado_en < $3
+          order by pe.cancelado_en`,
         p,
       ),
     ])
@@ -183,6 +206,26 @@ export class CajaService {
         fecha: r.fecha as Date,
         usuario: usuario(r),
       })),
+      anulaciones: anulaciones.map((r) => ({
+        folio: r.folio as string,
+        pedido: r.pedido as string,
+        alumno: r.alumno as string,
+        metodo: r.metodo as MetodoPago,
+        monto: n(r.monto),
+        fecha: r.fecha as Date,
+        anuladoEn: r.anulado_en as Date,
+        motivo: (r.motivo_anulacion as string | null) ?? '',
+        usuario: usuario(r),
+        devolucion: Boolean(r.devolucion),
+      })),
+      cancelaciones: cancelaciones.map((r) => ({
+        folio: r.folio as string,
+        alumno: r.alumno as string,
+        total: n(r.total),
+        motivo: (r.motivo_cancelacion as string | null) ?? '',
+        fecha: r.cancelado_en as Date,
+        usuario: usuario(r),
+      })),
     }
   }
 
@@ -218,8 +261,8 @@ export class CajaService {
     if (fondoSiguiente > efectivo) throw new BadRequestException('El fondo que dejas no puede ser mayor al efectivo que contaste')
 
     const folio = await this.db.transaction(async (m) => {
-      // Un solo cierre a la vez por empresa
-      await m.query('select pg_advisory_xact_lock(hashtext($1))', [`corte:${s.empresaId}`])
+      // Un solo cierre a la vez por empresa, y nadie cobra ni anula mientras se calcula
+      await bloquearCaja(m, s.empresaId, true)
       const ahora = new Date()
       const ultimo = await this.ultimoCorte(m, s.empresaId)
       const desde = this.inicioDelTurno(ultimo, ahora, s.zona)

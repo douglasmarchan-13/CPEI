@@ -160,6 +160,13 @@ function Contenido({ cuenta: c, onPagar, onDeshacer }: { cuenta: CuentaPorPagar;
         </>
       )}
 
+      {!info.clabe && !c.pagado && (
+        <p className="mt-5 flex gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+          <Landmark className="size-4 shrink-0" />
+          Este proveedor no tiene CLABE registrada. El gerente puede agregarla en Directorio de proveedores.
+        </p>
+      )}
+
       <div className="mt-5">
         {c.pagado ? (
           <button

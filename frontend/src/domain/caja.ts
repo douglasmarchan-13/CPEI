@@ -65,6 +65,24 @@ export interface ResumenTurno {
     usuario: string | null
   }[]
   entregas: { folio: string; pedido: string; alumno: string; piezas: number; fecha: string; usuario: string | null }[]
+  /** Dinero devuelto en el turno por abonos de turnos ya cerrados que se anularon (los cortes viejos no lo traen) */
+  devoluciones?: PorMetodo & { cantidad: number; total: number }
+  /** Abonos anulados en el turno */
+  anulaciones?: {
+    folio: string
+    pedido: string
+    alumno: string
+    metodo: MetodoPago
+    monto: number
+    fecha: string
+    anuladoEn: string
+    motivo: string
+    usuario: string | null
+    /** Se cobró en un turno ya cerrado: sale de la caja de este turno */
+    devolucion: boolean
+  }[]
+  /** Pedidos cancelados en el turno */
+  cancelaciones?: { folio: string; alumno: string; total: number; motivo: string; fecha: string; usuario: string | null }[]
 }
 
 /** GET /caja/actual */
@@ -134,13 +152,18 @@ export interface Declaracion {
   fondoSiguiente: number
 }
 
+/** Lo devuelto a clientes en el turno por abonos anulados de turnos cerrados (0 en cortes viejos) */
+export const devueltoEnTurno = (r: Pick<ResumenTurno, 'devoluciones'>): PorMetodo =>
+  r.devoluciones ?? { efectivo: 0, transferencia: 0, tarjeta: 0 }
+
 /** Compara lo contado con lo que dice el sistema */
-export function cuadrarCaja(r: Pick<ResumenTurno, 'cobros'>, d: Declaracion) {
+export function cuadrarCaja(r: Pick<ResumenTurno, 'cobros' | 'devoluciones'>, d: Declaracion) {
   const totalSalidas = r2(d.salidas.reduce((s, x) => s + x.monto, 0))
+  const dev = devueltoEnTurno(r)
   const esperado: PorMetodo = {
-    efectivo: r2(d.fondoInicial + r.cobros.efectivo - totalSalidas),
-    transferencia: r.cobros.transferencia,
-    tarjeta: r.cobros.tarjeta,
+    efectivo: r2(d.fondoInicial + r.cobros.efectivo - dev.efectivo - totalSalidas),
+    transferencia: r2(r.cobros.transferencia - dev.transferencia),
+    tarjeta: r2(r.cobros.tarjeta - dev.tarjeta),
   }
   const diferencia: PorMetodo = {
     efectivo: r2(d.efectivo - esperado.efectivo),

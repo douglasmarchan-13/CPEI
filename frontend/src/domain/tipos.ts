@@ -36,6 +36,14 @@ export interface Abono {
   fecha: string
   monto: number
   metodo: MetodoPago
+  /** Si se anuló: ya no cuenta (se devolvió el dinero) */
+  anulado?: Anulacion | null
+}
+
+/** Cuándo y por qué se anuló un abono o se canceló un pedido */
+export interface Anulacion {
+  fecha: string
+  motivo: string
 }
 
 export interface EntregaItem {
@@ -70,6 +78,8 @@ export interface Pedido {
   items: ItemPedido[]
   abonos: Abono[]
   entregas: Entrega[]
+  /** Si se canceló: ya no se cobra, entrega ni aparta nada */
+  cancelado?: Anulacion | null
 }
 
 export interface ContactoProveedor {
@@ -80,6 +90,14 @@ export interface ContactoProveedor {
   banco?: string
   clabe?: string
   credito?: string
+}
+
+/** Proveedor del catálogo de la empresa */
+export interface Proveedor extends ContactoProveedor {
+  id: string
+  nombre: string
+  /** Los inactivos ya no aparecen al capturar cuentas o compras */
+  activo: boolean
 }
 
 export interface CuentaPorPagar {
@@ -137,6 +155,8 @@ export interface MovimientoInventario {
 export interface Datos {
   version: 1
   nextFolio: number
+  /** Inicio del turno de caja abierto (lo anterior ya está en un corte cerrado) */
+  turnoDesde?: string
   pedidos: Pedido[]
   proveedores: CuentaPorPagar[]
   inventario: ItemInventario[]
