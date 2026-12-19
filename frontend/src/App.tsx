@@ -5,6 +5,7 @@ import { Cargando, RutaProtegida } from './auth/RutaProtegida'
 import { inicioDe, useAuth } from './auth/sesion'
 import { Layout } from './components/Layout'
 import { AdminPage } from './features/admin/AdminPage'
+import { BitacoraPage } from './features/bitacora/BitacoraPage'
 import { CambiarPasswordPage } from './features/auth/CambiarPasswordPage'
 import { InvitacionPage } from './features/auth/InvitacionPage'
 import { LoginPage } from './features/auth/LoginPage'
@@ -15,9 +16,11 @@ import { CatalogoPage } from './features/catalogo/CatalogoPage'
 import { ComprasPage } from './features/compras/ComprasPage'
 import { DashboardPage } from './features/dashboard/DashboardPage'
 import { InventarioPage } from './features/inventario/InventarioPage'
+import { KardexPage } from './features/inventario/KardexPage'
 import { PedidosPage } from './features/pedidos/PedidosPage'
 import { ProveedoresPage } from './features/proveedores/ProveedoresPage'
 import { ReciboPage } from './features/recibo/ReciboPage'
+import { TiendaPage } from './features/tienda/TiendaPage'
 import { UsuariosPage } from './features/usuarios/UsuariosPage'
 import { AppProviders, OperacionProviders } from './store/AppProviders'
 
@@ -35,7 +38,7 @@ function Inicio() {
  * - super_admin: /admin (panel separado, sin la operación de ventas)
  * - gerente y vendedor: pedidos, recibo, proveedores, inventario, compras, caja, clientes, catálogo
  *   (el vendedor da de alta prendas y artículos; escuelas, solo el gerente)
- * - solo gerente: /dashboard, /usuarios
+ * - solo gerente: /dashboard, /usuarios, /tienda, /bitacora
  */
 export default function App() {
   return (
@@ -71,9 +74,12 @@ export default function App() {
               <Route path="/recibo" element={<ReciboPage />} />
               <Route path="/proveedores" element={<ProveedoresPage />} />
               <Route path="/inventario" element={<InventarioPage />} />
+              <Route path="/inventario/movimientos" element={<KardexPage />} />
               <Route path="/compras" element={<ComprasPage />} />
               <Route path="/dashboard" element={<SoloGerente pagina={<DashboardPage />} />} />
               <Route path="/usuarios" element={<SoloGerente pagina={<UsuariosPage />} />} />
+              <Route path="/tienda" element={<SoloGerente pagina={<TiendaPage />} />} />
+              <Route path="/bitacora" element={<SoloGerente pagina={<BitacoraPage />} />} />
               <Route path="/caja" element={<CajaPage />} />
               <Route path="/clientes" element={<ClientesPage />} />
               <Route path="/catalogo" element={<CatalogoPage />} />

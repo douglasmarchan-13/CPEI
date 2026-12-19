@@ -119,4 +119,36 @@ describe('corte de caja', () => {
     const c = cuadrarCaja(r, { fondoInicial: 0, efectivo: 400, transferencia: 450, tarjeta: 250, salidas: [], fondoSiguiente: 0 })
     expect(c).toMatchObject({ difEfectivo: -50.5, difTransferencia: 50, difTarjeta: 0, cuadra: false })
   })
+
+  it('resta los pagos a proveedores con efectivo de la caja y suma los reintegros', () => {
+    const pago = (cuenta: string, monto: number) => ({
+      cuenta,
+      proveedor: 'Telas Norte',
+      concepto: 'Tela',
+      monto,
+      fecha: '2026-12-17T16:00:00Z',
+      referencia: null,
+      usuario: 'Ana',
+    })
+    const r = resumirPeriodo({
+      ...datos,
+      pagosProveedor: [pago('CP-1', 200), pago('CP-2', 50)],
+      reintegros: [{ ...pago('CP-0', 30), anuladoEn: '2026-12-17T17:00:00Z', motivo: 'No se pagó' }],
+    })
+    expect(r.pagosProveedor).toMatchObject({ cantidad: 2, total: 250 })
+    expect(r.reintegros).toMatchObject({ cantidad: 1, total: 30 })
+    const c = cuadrarCaja(r, { fondoInicial: 500, efectivo: 630.5, transferencia: 400, tarjeta: 250, salidas: [], fondoSiguiente: 0 })
+    // 500 de fondo + 450.50 cobrado − 250 a proveedores + 30 de reintegro (con 100 de salidas, 630.50)
+    expect(c).toMatchObject({ pagosProveedor: 250, reintegros: 30, esperadoEfectivo: 730.5 })
+    expect(
+      cuadrarCaja(r, {
+        fondoInicial: 500,
+        efectivo: 630.5,
+        transferencia: 400,
+        tarjeta: 250,
+        salidas: [{ concepto: 'Garrafón', monto: 100 }],
+        fondoSiguiente: 0,
+      }).cuadra,
+    ).toBe(true)
+  })
 })

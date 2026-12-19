@@ -1,14 +1,15 @@
 /** Ventanas del inventario: ajuste y kárdex. Las entradas se hacen desde Compras. */
-import { ArrowDownToLine, ArrowUpFromLine, History, RotateCcw, SlidersHorizontal } from 'lucide-react'
+import { SlidersHorizontal } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Hoja } from '../../components/Hoja'
 import { Campo, claseInput } from '../../components/ui'
 import { TALLAS, escuelaDe } from '../../domain/catalogo'
 import { movimientosDe } from '../../domain/inventario'
-import type { ItemInventario, Talla, TipoMovimiento } from '../../domain/tipos'
+import type { ItemInventario, Talla } from '../../domain/tipos'
 import { api, seg, textoError } from '../../services/api'
 import { useAviso, useDatos } from '../../store/contextos'
 import { fFecha, fHora, plural } from '../../utils/formato'
+import { ESTILO_MOV } from './estilos'
 
 export type ModoInventario = 'ajuste' | 'kardex'
 
@@ -143,13 +144,6 @@ function FormAjuste({ item, onCerrar }: { item: ItemInventario; onCerrar(): void
 }
 
 /* ---------- Kárdex ---------- */
-
-const ESTILO_MOV: Record<TipoMovimiento, { etiqueta: string; clase: string; icono: typeof History }> = {
-  entrada: { etiqueta: 'Entrada', clase: 'bg-emerald-100 text-emerald-700', icono: ArrowDownToLine },
-  salida: { etiqueta: 'Salida', clase: 'bg-sky-100 text-sky-700', icono: ArrowUpFromLine },
-  ajuste: { etiqueta: 'Ajuste', clase: 'bg-amber-100 text-amber-800', icono: SlidersHorizontal },
-  devolucion: { etiqueta: 'Devolución', clase: 'bg-slate-100 text-slate-700', icono: RotateCcw },
-}
 
 function Kardex({ item }: { item: ItemInventario }) {
   const { datos } = useDatos()

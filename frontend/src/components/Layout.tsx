@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { AyudaHoja } from '../features/ayuda/AyudaHoja'
 import { AYUDAS } from '../features/ayuda/contenido'
 import { BotonEscuela, CambiarEscuelaHoja } from '../features/escuela/CambiarEscuela'
@@ -13,8 +13,10 @@ import {
   Menu,
   ReceiptText,
   School,
+  ScrollText,
   Shirt,
   ShoppingCart,
+  Store,
   Truck,
   UserCog,
   Users,
@@ -23,7 +25,7 @@ import {
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { NOMBRE_ROL, useAuth } from '../auth/sesion'
 import { ESCUELAS, TIENDA } from '../domain/catalogo'
-import { tallasConPocas } from '../domain/inventario'
+import { porResurtir } from '../domain/inventario'
 import { saldoPedido } from '../domain/pedidos'
 import { estadoCuenta } from '../domain/proveedores'
 import { useDatos } from '../store/contextos'
@@ -51,7 +53,7 @@ function Aviso({ s, className = '' }: { s: Seccion; className?: string }) {
   )
 }
 
-/** En el menú: caja, clientes y catálogo (todos); métricas y usuarios (solo gerente) */
+/** En el menú: caja, clientes y catálogo (todos); métricas, usuarios, datos de la tienda y bitácora (solo gerente) */
 const CAJA: Seccion = { ruta: '/caja', etiqueta: 'Caja', titulo: 'Cierre de caja', icono: Calculator }
 const CLIENTES: Seccion = { ruta: '/clientes', etiqueta: 'Clientes', titulo: 'Clientes y alumnos', icono: Contact }
 const CATALOGO: Seccion = { ruta: '/catalogo', etiqueta: 'Catálogo', titulo: 'Escuelas y artículos', icono: School }
@@ -61,6 +63,8 @@ const SECCIONES_GERENTE: Seccion[] = [
   CAJA,
   CLIENTES,
   CATALOGO,
+  { ruta: '/tienda', etiqueta: 'Mi tienda', titulo: 'Datos de la tienda', icono: Store },
+  { ruta: '/bitacora', etiqueta: 'Bitácora', titulo: 'Bitácora de cambios', icono: ScrollText },
 ]
 
 /**
@@ -74,6 +78,7 @@ export function Layout() {
   const { usuario, cerrarSesion } = useAuth()
   const { pathname } = useLocation()
   const esGerente = usuario?.rol === 'gerente'
+  const resurtir = useMemo(() => porResurtir(datos).length, [datos])
 
   const secciones: Seccion[] = [
     {
@@ -101,7 +106,7 @@ export function Layout() {
       etiqueta: 'Inventario',
       titulo: 'Inventario por tallas',
       icono: Boxes,
-      aviso: datos.inventario.reduce((s, it) => s + tallasConPocas(it).length, 0),
+      aviso: resurtir,
       colorAviso: 'bg-orange-500',
     },
     { ruta: '/compras', etiqueta: 'Compras', titulo: 'Compras de mercancía', icono: ShoppingCart },
@@ -112,6 +117,7 @@ export function Layout() {
   /* ----- Ayuda del módulo: solo se abre con el botón "?" ----- */
   const [ayudaAbierta, setAyudaAbierta] = useState(false)
   const ayuda = AYUDAS[actual.ruta]
+  const titulo = pathname.startsWith('/inventario/movimientos') ? 'Movimientos de inventario' : actual.titulo
   const [menuAbierto, setMenuAbierto] = useState(false)
   const [cambiarEscuela, setCambiarEscuela] = useState(false)
 
@@ -200,7 +206,7 @@ export function Layout() {
               {/* Celular: la escuela activa es lo principal del encabezado */}
               <p className="truncate text-xs font-semibold text-navy-100 md:hidden">{TIENDA.nombre}</p>
               <BotonEscuela oscuro onClick={() => setCambiarEscuela(true)} className="mt-1 w-full max-w-sm md:hidden" />
-              <h1 className="hidden text-2xl font-extrabold tracking-tight md:block lg:text-3xl">{actual.titulo}</h1>
+              <h1 className="hidden text-2xl font-extrabold tracking-tight md:block lg:text-3xl">{titulo}</h1>
               <p className="hidden truncate text-sm text-slate-500 first-letter:uppercase md:block">{fFechaLarga()}</p>
             </div>
             <BotonEscuela onClick={() => setCambiarEscuela(true)} className="hidden max-w-64 md:flex" />
@@ -225,7 +231,7 @@ export function Layout() {
               <Menu className="size-5" />
             </button>
           </div>
-          <h1 className="mx-auto max-w-7xl px-4 pb-3 text-2xl font-extrabold tracking-tight md:hidden">{actual.titulo}</h1>
+          <h1 className="mx-auto max-w-7xl px-4 pb-3 text-2xl font-extrabold tracking-tight md:hidden">{titulo}</h1>
         </header>
 
         {esGerente && ESCUELAS.length === 0 && !pathname.startsWith('/catalogo') && (

@@ -28,6 +28,8 @@ export interface EmpresaSesion {
   telefono: string
   rfc: string
   zonaHoraria: string
+  /** Aviso de poco inventario: piezas libres con las que se avisa */
+  minimoExistencias?: number
 }
 
 /** Lo que devuelven login, aceptar invitación y cambiar contraseña */

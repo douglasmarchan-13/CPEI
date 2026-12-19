@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common'
 import { InjectDataSource } from '@nestjs/typeorm'
 import type { DataSource, EntityManager } from 'typeorm'
 import { r2 } from '../../common/dominio'
-import type { Sesion } from '../../common/sesion'
+import { anotarAntes, type Sesion } from '../../common/sesion'
 import { Cliente, Pedido } from '../../database/entities'
 import { mapPedidoConResumen } from '../pedidos/pedidos.mapper'
 import type { ActualizarClienteDto, FiltroClientesDto } from './clientes.dto'
@@ -120,6 +120,7 @@ export class ClientesService {
     await this.db.transaction(async (m) => {
       const c = await m.findOneBy(Cliente, { empresaId: s.empresaId, id })
       if (!c) throw new NotFoundException('No existe ese cliente')
+      anotarAntes(s, { nombre: c.nombre, parentesco: c.parentesco })
       const cambios = {
         ...(dto.nombre !== undefined ? { nombre: dto.nombre.trim() } : {}),
         ...(dto.parentesco !== undefined ? { parentesco: dto.parentesco.trim() } : {}),

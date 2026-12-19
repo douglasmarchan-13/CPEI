@@ -10,6 +10,7 @@ import { Escuela } from './escuela.entity'
 import { Existencia } from './existencia.entity'
 import { InventarioItem } from './inventario-item.entity'
 import { Movimiento } from './movimiento.entity'
+import { PagoProveedor } from './pago-proveedor.entity'
 import { Pedido } from './pedido.entity'
 import { PedidoItem } from './pedido-item.entity'
 import { Prenda } from './prenda.entity'
@@ -29,6 +30,7 @@ export {
   Existencia,
   InventarioItem,
   Movimiento,
+  PagoProveedor,
   Pedido,
   PedidoItem,
   Prenda,
@@ -49,6 +51,7 @@ export const ENTIDADES = [
   Existencia,
   InventarioItem,
   Movimiento,
+  PagoProveedor,
   Pedido,
   PedidoItem,
   Prenda,

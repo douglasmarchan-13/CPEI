@@ -45,7 +45,10 @@ export async function probarAnulaciones() {
   const R2 = r.j.folio
   revisar(r.s === 201, 'el vendedor abona $30')
   let turno = (await pedir(G, 'GET', '/caja/actual')).j
-  revisar(turno.resumen.anulaciones.some((a) => a.folio === R1 && !a.devolucion), 'el turno lista la anulación sin contarla')
+  revisar(
+    turno.resumen.anulaciones.some((a) => a.folio === R1 && !a.devolucion),
+    'el turno lista la anulación sin contarla',
+  )
   revisar(!turno.resumen.cobros.lista.some((c) => c.folio === R1), 'el abono anulado no está en los cobros')
   r = await pedir(G, 'POST', '/caja/cortes', {
     desde: turno.desde,
@@ -72,7 +75,11 @@ export async function probarAnulaciones() {
   const R3 = r.j.folio
   r = await pedir(G, 'POST', `/pedidos/${P}/cancelar`, { motivo: 'El papá ya no lo quiere' })
   revisar(
-    r.s === 200 && r.j.devolver === 20 && r.j.abonosAnulados.includes(R3) && r.j.pedido.resumen.estado === 'cancelado' && r.j.pedido.resumen.saldo === 0,
+    r.s === 200 &&
+      r.j.devolver === 20 &&
+      r.j.abonosAnulados.includes(R3) &&
+      r.j.pedido.resumen.estado === 'cancelado' &&
+      r.j.pedido.resumen.saldo === 0,
     'el gerente cancela: anula el abono vigente y el saldo queda en $0',
   )
   revisar((await apartadas()) === apartadasAntes, 'lo apartado regresa a como estaba')
@@ -94,7 +101,10 @@ export async function probarAnulaciones() {
 
   r = await pedir(G, 'GET', `/datos?escuela=${escuela}`)
   revisar(typeof r.j.turnoDesde === 'string', '/datos trae el inicio del turno abierto')
-  revisar(r.j.pedidos.find((p) => p.id === P)?.cancelado?.motivo === 'El papá ya no lo quiere', '/datos trae el pedido cancelado con su motivo')
+  revisar(
+    r.j.pedidos.find((p) => p.id === P)?.cancelado?.motivo === 'El papá ya no lo quiere',
+    '/datos trae el pedido cancelado con su motivo',
+  )
   r = await pedir(G, 'GET', '/dashboard')
   revisar(r.s === 200 && !r.j.ultimosPedidos.some((p) => p.folio === P), 'el dashboard no cuenta el pedido cancelado')
   r = await pedir(G, 'GET', '/recibos')

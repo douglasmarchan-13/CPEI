@@ -1,6 +1,9 @@
 import { Banknote, ChartColumn, Package, ReceiptText, Table2, Wallet } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { Exportar } from '../../components/Exportar'
 import { Segmentado, TarjetaStat } from '../../components/ui'
+import { subtitulo } from '../../domain/reportes'
+import type { Hoja } from '../../utils/exportar'
 import { api, textoError } from '../../services/api'
 import { ESCUELAS, escuelaDe } from '../../domain/catalogo'
 import { useEscuela } from '../../store/contextos'
@@ -138,17 +141,32 @@ export function DashboardPage() {
 
       {m && t && (
         <>
-          <p className="text-sm text-slate-500">
-            <b className="text-slate-800">{soloEscuela ? escuelaDe(escuela).nombre : 'Todas las escuelas'}</b> ·{' '}
-            {nombreVendedor ? (
-              <>
-                Mostrando solo a <b className="text-slate-800">{nombreVendedor}</b>
-              </>
-            ) : (
-              'todos los vendedores'
-            )}{' '}
-            · del {fFecha(`${m.rango.desde}T12:00:00`)} al {fFecha(`${m.rango.hasta}T12:00:00`)}
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-slate-500">
+              <b className="text-slate-800">{soloEscuela ? escuelaDe(escuela).nombre : 'Todas las escuelas'}</b> ·{' '}
+              {nombreVendedor ? (
+                <>
+                  Mostrando solo a <b className="text-slate-800">{nombreVendedor}</b>
+                </>
+              ) : (
+                'todos los vendedores'
+              )}{' '}
+              · del {fFecha(`${m.rango.desde}T12:00:00`)} al {fFecha(`${m.rango.hasta}T12:00:00`)}
+            </p>
+            <Exportar
+              archivo={`metricas-${m.rango.desde}-al-${m.rango.hasta}`}
+              hojas={() =>
+                hojasDashboard(
+                  m,
+                  subtitulo(
+                    soloEscuela ? escuelaDe(escuela).nombre : 'Todas las escuelas',
+                    nombreVendedor ?? 'Todos los vendedores',
+                    `Del ${fFecha(`${m.rango.desde}T12:00:00`)} al ${fFecha(`${m.rango.hasta}T12:00:00`)}`,
+                  ),
+                )
+              }
+            />
+          </div>
 
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
             <TarjetaStat
@@ -387,4 +405,68 @@ function GraficaPorDia({ datos }: { datos: Metricas['porDia'] }) {
       )}
     </section>
   )
+}
+
+/** Métricas en hojas: resumen, por vendedor, por día y últimos pedidos */
+function hojasDashboard(m: Metricas, sub: string): Hoja[] {
+  const t = m.totales
+  return [
+    {
+      nombre: 'Resumen',
+      titulo: 'Métricas de ventas',
+      subtitulo: sub,
+      columnas: [
+        { titulo: 'Concepto', ancho: 28 },
+        { titulo: 'Cantidad', tipo: 'numero', ancho: 10 },
+        { titulo: 'Importe', tipo: 'dinero', ancho: 14 },
+      ],
+      filas: [
+        ['Pedidos (ventas)', t.pedidos, t.ventas],
+        ['Abonos (cobrado)', t.abonos, t.cobrado],
+        ['Piezas vendidas', t.piezas, null],
+        ['Ticket promedio', null, t.ticketPromedio],
+        ['Por cobrar de estos pedidos', null, t.saldoPendiente],
+      ],
+    },
+    {
+      nombre: 'Por vendedor',
+      titulo: 'Ventas por vendedor',
+      subtitulo: sub,
+      columnas: [
+        { titulo: 'Vendedor', ancho: 28 },
+        { titulo: 'Pedidos', tipo: 'numero', ancho: 9 },
+        { titulo: 'Ventas', tipo: 'dinero' },
+        { titulo: 'Cobrado', tipo: 'dinero' },
+      ],
+      filas: m.porVendedor.map((v) => [v.nombre, v.pedidos, v.ventas, v.cobrado]),
+      totales: ['Total', t.pedidos, t.ventas, t.cobrado],
+    },
+    {
+      nombre: 'Por día',
+      titulo: 'Ventas y cobros por día',
+      subtitulo: sub,
+      columnas: [
+        { titulo: 'Día', tipo: 'fecha' },
+        { titulo: 'Ventas', tipo: 'dinero' },
+        { titulo: 'Cobrado', tipo: 'dinero' },
+      ],
+      // Mediodía local: así el día no se recorre por la zona horaria
+      filas: m.porDia.map((d) => [`${d.dia}T12:00:00`, d.ventas, d.cobrado]),
+      totales: ['Total', t.ventas, t.cobrado],
+    },
+    {
+      nombre: 'Últimos pedidos',
+      titulo: 'Últimos pedidos',
+      subtitulo: sub,
+      columnas: [
+        { titulo: 'Pedido', ancho: 9 },
+        { titulo: 'Fecha', tipo: 'fechaHora' },
+        { titulo: 'Alumno', ancho: 26 },
+        { titulo: 'Vendedor', ancho: 22 },
+        { titulo: 'Total', tipo: 'dinero' },
+        { titulo: 'Saldo', tipo: 'dinero' },
+      ],
+      filas: m.ultimosPedidos.map((p) => [p.folio, p.fecha, p.alumno, p.vendedor, p.total, p.saldo]),
+    },
+  ]
 }

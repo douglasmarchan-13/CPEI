@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Hoja } from '../../components/Hoja'
 import { BadgeEscuela, Campo, IconoPrenda, NotaTaller, PreguntaLleva, SelectorMetodo, claseInput } from '../../components/ui'
-import { GRADOS, PARENTESCOS, TALLAS, escuelaDe, precioDe } from '../../domain/catalogo'
+import { GRADOS, PARENTESCOS, TALLAS, escuelaDe, precioDe, seOfrece } from '../../domain/catalogo'
 import type { Cliente } from '../../domain/clientes'
 import { SubtituloEscuela } from '../escuela/CambiarEscuela'
 import { disponible } from '../../domain/inventario'
@@ -82,7 +82,7 @@ function FormularioPedido({ onCerrar }: { onCerrar(): void }) {
   const [seLleva, setSeLleva] = useState<boolean | null>(null)
   const [error, setError] = useState('')
 
-  const inventario = datos.inventario.filter((i) => i.escuela === escuela)
+  const inventario = datos.inventario.filter((i) => i.escuela === escuela && seOfrece(i))
   const sel = inventario.find((i) => i.prenda === prendaSel)
   const planeadas = useMemo(() => planearLineas(datos, escuela, lineas), [datos, escuela, lineas])
 

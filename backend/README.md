@@ -56,6 +56,9 @@ despliegue de la API que la usa. Ninguna borra datos y todas se pueden repetir:
 | `004_clientes.sql` | Clientes (quien encarga los pedidos) |
 | `005_cortes_caja.sql` | Corte de caja por turno |
 | `006_anulaciones.sql` | Anular abonos y cancelar pedidos (sin borrar) |
+| `007_pagos_proveedor.sql` | Pagos parciales a proveedores (las cuentas ya pagadas reciben un pago por el total) |
+| `008_minimos_inventario.sql` | Mínimo de piezas libres para el aviso "por resurtir": uno de la tienda (3 por omisión) y, opcional, uno por artículo |
+| `009_bitacora.sql` | Bitácora de auditoría: quién cambió qué y cuándo (solo se agrega; sin contraseñas) |
 
 **Seguridad en Supabase:** el esquema activa RLS en todas las tablas sin
 políticas y les quita los permisos a `anon` y `authenticated`. Así nadie puede
@@ -130,7 +133,8 @@ npm run test:e2e     # pruebas de punta a punta contra una API real (ver abajo)
 
 ### Pruebas de punta a punta
 
-[`e2e/`](e2e/) prueba la API completa: permisos por rol, anulaciones y caja,
+[`e2e/`](e2e/) prueba la API completa: **aislamiento entre empresas** (una tienda nunca
+ve ni cambia datos de otra), permisos por rol, anulaciones y caja, pagos a proveedores, edición del catálogo, datos de la tienda, aviso de poco inventario, bitácora de auditoría,
 proveedores. Necesita una base de **prueba** con `schema.sql` + `seed.sql` y la API
 corriendo. **Nunca contra la base de producción**: crea, cancela y cierra cajas.
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { bancoDeClabe, clabeValida, errorClabe } from './clabe'
-import { contactoDe, deudaPorProveedor, nombresDeProveedores } from './proveedores'
+import { abonadoCuenta, contactoDe, deudaPorProveedor, nombresDeProveedores, pagosDe, saldoCuenta } from './proveedores'
 import type { CuentaPorPagar, Proveedor } from './tipos'
 
 const cuenta = (proveedor: string, monto: number, pagado = false): CuentaPorPagar => ({
@@ -54,5 +54,40 @@ describe('proveedores', () => {
     const d = deudaPorProveedor([cuenta('A', 100), cuenta('A', 50, true), cuenta('B', 30)])
     expect(d.get('A')).toEqual({ pendiente: 100, cuentas: 2 })
     expect(d.get('B')).toEqual({ pendiente: 30, cuentas: 1 })
+  })
+})
+
+describe('Pagos parciales a proveedores', () => {
+  const parcial: CuentaPorPagar = {
+    ...cuenta('A', 1000),
+    abonado: 400,
+    saldo: 600,
+    pagos: [
+      { id: 'p1', monto: 400, fecha: '2026-12-05T16:00:00Z', metodo: 'Transferencia' },
+      {
+        id: 'p2',
+        monto: 200,
+        fecha: '2026-12-08T16:00:00Z',
+        metodo: 'Efectivo',
+        anulado: { fecha: '2026-12-08T17:00:00Z', motivo: 'Doble' },
+      },
+    ],
+  }
+
+  it('saldo y abonado salen de los pagos vigentes', () => {
+    expect(saldoCuenta(parcial)).toBe(600)
+    expect(abonadoCuenta(parcial)).toBe(400)
+    expect(saldoCuenta(cuenta('A', 50, true))).toBe(0)
+    expect(abonadoCuenta(cuenta('A', 50, true))).toBe(50)
+    // Datos viejos sin pagos: lo pendiente es el monto
+    expect(saldoCuenta(cuenta('A', 80))).toBe(80)
+  })
+
+  it('lo que se debe al proveedor descuenta lo abonado', () => {
+    expect(deudaPorProveedor([parcial, cuenta('A', 100)]).get('A')).toEqual({ pendiente: 700, cuentas: 2 })
+  })
+
+  it('el historial va del pago más reciente al más antiguo', () => {
+    expect(pagosDe(parcial).map((p) => p.id)).toEqual(['p2', 'p1'])
   })
 })

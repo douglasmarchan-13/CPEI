@@ -42,6 +42,10 @@ export class InventarioItem {
   @Column('boolean')
   activo: boolean
 
+  /** Mínimo propio para el aviso de poco inventario (null = el de la empresa) */
+  @Column('integer', { nullable: true })
+  minimo: number | null
+
   @OneToMany(() => Existencia, (e) => e.item)
   existencias: Existencia[]
 

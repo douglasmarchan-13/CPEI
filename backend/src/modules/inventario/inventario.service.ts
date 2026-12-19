@@ -1,8 +1,8 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common'
 import { InjectDataSource } from '@nestjs/typeorm'
 import type { DataSource, EntityManager } from 'typeorm'
-import { stockVacio, TALLAS, type Talla } from '../../common/dominio'
-import type { Sesion } from '../../common/sesion'
+import { POCAS_PIEZAS, stockVacio, TALLAS, type Talla } from '../../common/dominio'
+import { anotarAntes, type Sesion } from '../../common/sesion'
 import { Existencia, InventarioItem, Movimiento } from '../../database/entities'
 import { siguienteFolio } from '../../database/folios'
 import { CatalogoService } from '../catalogo/catalogo.service'
@@ -67,17 +67,24 @@ export class InventarioService {
       (i) => (incluirInactivos || i.activo) && (!escuela || i.escuela.clave === escuela),
     )
     const reservas = await this.reservas(m, s.empresaId)
+    const minimo = await this.minimoTienda(m, s.empresaId)
     const vacio = (): Reservas => ({ apartadas: stockVacio(), enTaller: stockVacio() })
     return items
       .sort((a, b) => a.escuela.orden - b.escuela.orden || a.clave.localeCompare(b.clave))
-      .map((i) => mapItemDetallado(i, reservas.get(i.id) ?? vacio()))
+      .map((i) => mapItemDetallado(i, reservas.get(i.id) ?? vacio(), minimo))
   }
 
   async obtener(s: Sesion, clave: string) {
     const m = this.db.manager
     const item = await this.itemPorClave(m, s.empresaId, clave)
     const r = (await this.reservas(m, s.empresaId)).get(item.id) ?? { apartadas: stockVacio(), enTaller: stockVacio() }
-    return mapItemDetallado(item, r)
+    return mapItemDetallado(item, r, await this.minimoTienda(m, s.empresaId))
+  }
+
+  /** Con cuántas piezas libres se avisa "por resurtir" (configurable en Mi tienda) */
+  async minimoTienda(m: EntityManager, empresaId: string): Promise<number> {
+    const filas: { minimo: number }[] = await m.query('select minimo_existencias as minimo from empresas where id = $1', [empresaId])
+    return filas[0]?.minimo ?? POCAS_PIEZAS
   }
 
   /** Kárdex de una prenda, del movimiento más reciente al más antiguo */
@@ -148,9 +155,11 @@ export class InventarioService {
     const repo = this.db.getRepository(InventarioItem)
     const item = await repo.findOneBy({ empresaId: s.empresaId, clave })
     if (!item) throw new NotFoundException(`No existe la prenda ${clave} en el inventario`)
+    anotarAntes(s, { precio: item.precio, costo: item.costo, activo: item.activo, minimo: item.minimo })
     if (dto.precio !== undefined) item.precio = dto.precio
     if (dto.costo !== undefined) item.costo = dto.costo
     if (dto.activo !== undefined) item.activo = dto.activo
+    if (dto.minimo !== undefined) item.minimo = dto.minimo
     await repo.save(item)
     return this.obtener(s, clave)
   }

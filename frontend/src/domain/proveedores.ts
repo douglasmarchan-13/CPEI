@@ -22,6 +22,15 @@ export function estadoCuenta(c: CuentaPorPagar, hoy: Date = new Date()): EstadoC
   return { dias, tono: 'normal', etiqueta: `Vence en ${dias} días` }
 }
 
+/** Lo que falta por pagar de la cuenta */
+export const saldoCuenta = (c: CuentaPorPagar) => (c.pagado ? 0 : (c.saldo ?? c.monto))
+
+/** Lo ya pagado (pagos vigentes) */
+export const abonadoCuenta = (c: CuentaPorPagar) => c.abonado ?? (c.pagado ? c.monto : 0)
+
+/** Pagos de la cuenta, del más reciente al más antiguo (también los anulados) */
+export const pagosDe = (c: CuentaPorPagar) => [...(c.pagos ?? [])].sort((a, b) => b.fecha.localeCompare(a.fecha))
+
 /** Datos de contacto y pago del proveedor de la cuenta (vienen del catálogo de la empresa) */
 export function contactoDe(c: CuentaPorPagar): ContactoProveedor {
   return c.info ?? {}
@@ -44,7 +53,7 @@ export function deudaPorProveedor(cuentas: readonly CuentaPorPagar[]) {
   for (const c of cuentas) {
     const x = r.get(c.proveedor) ?? { pendiente: 0, cuentas: 0 }
     x.cuentas++
-    if (!c.pagado) x.pendiente += c.monto
+    x.pendiente += saldoCuenta(c)
     r.set(c.proveedor, x)
   }
   return r

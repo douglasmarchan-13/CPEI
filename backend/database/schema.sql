@@ -25,12 +25,14 @@ create extension if not exists pgcrypto with schema extensions;
 -- ---------------------------------------------------------------------
 -- Limpieza (orden inverso a las dependencias)
 -- ---------------------------------------------------------------------
+drop table if exists bitacora cascade;
 drop table if exists cortes_caja cascade;
 drop table if exists recuperaciones cascade;
 drop table if exists password_resets cascade;
 drop table if exists invitaciones cascade;
 drop table if exists compra_renglones cascade;
 drop table if exists compras cascade;
+drop table if exists pagos_proveedor cascade;
 drop table if exists cuentas_por_pagar cascade;
 drop table if exists proveedores cascade;
 drop table if exists entrega_items cascade;
@@ -74,6 +76,8 @@ create table empresas (
   telefono        text not null default '',
   rfc             text not null default '',
   zona_horaria    text not null default 'America/Mexico_City',
+  -- Aviso de poco inventario: piezas libres (existencia - apartadas) con las que se avisa
+  minimo_existencias integer not null default 3 constraint empresas_minimo_existencias_check check (minimo_existencias between 0 and 999),
   activa          boolean not null default true,
   creado_en       timestamptz not null default now(),
   actualizado_en  timestamptz not null default now()
@@ -226,6 +230,8 @@ create table inventario_items (
   precio          numeric(12, 2) not null check (precio >= 0),
   -- Último costo de compra por pieza (se actualiza con cada compra)
   costo           numeric(12, 2) check (costo >= 0),
+  -- Mínimo propio para el aviso de poco inventario (null = el de la empresa)
+  minimo          integer constraint inventario_items_minimo_check check (minimo is null or minimo between 0 and 999),
   activo          boolean not null default true,
   creado_en       timestamptz not null default now(),
   actualizado_en  timestamptz not null default now(),
@@ -436,6 +442,33 @@ create table cuentas_por_pagar (
 );
 create index cuentas_empresa_vence_idx on cuentas_por_pagar (empresa_id, pagado, vence);
 
+-- Pagos (totales o parciales) a una cuenta por pagar. La cuenta queda pagada
+-- cuando los pagos vigentes cubren el monto. Un pago equivocado se anula con motivo.
+create table pagos_proveedor (
+  id                uuid primary key default gen_random_uuid(),
+  empresa_id        uuid not null references empresas (id) on delete cascade,
+  cuenta_id         uuid not null references cuentas_por_pagar (id) on delete cascade,
+  monto             numeric(12, 2) not null check (monto > 0),
+  fecha             timestamptz not null,
+  metodo            text not null check (metodo in ('Transferencia', 'Efectivo', 'Cheque', 'Tarjeta')),
+  -- Número de operación, folio del cheque…
+  referencia        text,
+  -- Se pagó con el efectivo de la caja: el corte del turno lo resta
+  de_caja           boolean not null default false,
+  usuario_id        uuid references usuarios (id) on delete set null,
+  creado_en         timestamptz not null default now(),
+  anulado_en        timestamptz,
+  anulado_por       uuid references usuarios (id) on delete set null,
+  motivo_anulacion  text,
+  constraint pagos_proveedor_anulacion_check
+    check (anulado_en is null or length(trim(coalesce(motivo_anulacion, ''))) > 0),
+  constraint pagos_proveedor_de_caja_check check (not de_caja or metodo = 'Efectivo')
+);
+create index pagos_proveedor_cuenta_idx on pagos_proveedor (cuenta_id);
+create index pagos_proveedor_empresa_fecha_idx on pagos_proveedor (empresa_id, fecha);
+create index pagos_proveedor_caja_idx on pagos_proveedor (empresa_id, creado_en) where de_caja;
+comment on table pagos_proveedor is 'Pagos (totales o parciales) a una cuenta por pagar. anulado_en = no cuenta.';
+
 -- =====================================================================
 -- COMPRAS DE MERCANCÍA
 -- =====================================================================
@@ -516,6 +549,32 @@ create table cortes_caja (
   check (fondo_siguiente <= declarado_efectivo)
 );
 create index cortes_caja_empresa_idx on cortes_caja (empresa_id, hasta desc);
+
+-- =====================================================================
+-- BITÁCORA DE AUDITORÍA (quién cambió qué y cuándo; solo se agrega)
+-- =====================================================================
+create table bitacora (
+  id              bigint generated always as identity primary key,
+  empresa_id      uuid not null references empresas (id) on delete cascade,
+  usuario_id      uuid references usuarios (id) on delete set null,
+  -- Nombre al momento del cambio (por si después lo renombran o lo borran)
+  usuario_nombre  text not null default '',
+  fecha           timestamptz not null default now(),
+  -- ventas, caja, inventario, compras, proveedores, catalogo, tienda, otros
+  categoria       text not null,
+  -- Ruta de la API: 'POST /pedidos/:folio/abonos'
+  accion          text not null,
+  -- Folio o clave principal: P-1041, R-1203, C-0007…
+  referencia      text not null default '',
+  -- Lo que pasó, en español
+  resumen         text not null,
+  -- Datos enviados (sin contraseñas ni tokens) y cambios { campo: [antes, después] }
+  detalle         jsonb not null default '{}'::jsonb
+);
+comment on table bitacora is 'Auditoría: quién cambió qué y cuándo. Solo se agrega.';
+create index bitacora_empresa_fecha_idx on bitacora (empresa_id, fecha desc, id desc);
+create index bitacora_empresa_usuario_idx on bitacora (empresa_id, usuario_id, fecha desc);
+create index bitacora_empresa_categoria_idx on bitacora (empresa_id, categoria, fecha desc);
 comment on table cortes_caja is 'Cierre de caja de cada turno: dinero contado contra lo que dice el sistema';
 
 -- =====================================================================

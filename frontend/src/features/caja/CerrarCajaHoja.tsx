@@ -165,8 +165,31 @@ function Formulario({ turno, onCerrar, onListo }: { turno: TurnoAbierto; onCerra
       <Paso
         n={2}
         titulo="Salidas de efectivo"
-        nota="Gastos o pagos que hiciste con dinero de la caja (agua, papelería, pago a proveedor…)."
+        nota="Gastos que hiciste con dinero de la caja (agua, papelería…). Los pagos a proveedores se registran en Proveedores."
       >
+        {!!(r.pagosProveedor?.cantidad || r.reintegros?.cantidad) && (
+          <div className="rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
+            <p className="font-bold">Ya se restan solos (registrados en Proveedores):</p>
+            <ul className="mt-1 space-y-0.5">
+              {r.pagosProveedor?.lista.map((p, i) => (
+                <li key={`p${i}`} className="flex justify-between gap-3">
+                  <span className="truncate">
+                    Pago a {p.proveedor} ({p.cuenta})
+                  </span>
+                  <span className="shrink-0 font-semibold">−{mxn2(p.monto)}</span>
+                </li>
+              ))}
+              {r.reintegros?.lista.map((p, i) => (
+                <li key={`r${i}`} className="flex justify-between gap-3">
+                  <span className="truncate">
+                    Regresó: pago anulado a {p.proveedor} ({p.cuenta})
+                  </span>
+                  <span className="shrink-0 font-semibold">+{mxn2(p.monto)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {salidas.map((s, i) => (
           <div key={i} className="flex gap-2">
             <input
@@ -202,7 +225,7 @@ function Formulario({ turno, onCerrar, onListo }: { turno: TurnoAbierto; onCerra
       <Paso n={3} titulo="¿Cuánto dinero tienes?" nota="Cuenta el efectivo (con el fondo) y revisa la app del banco y la terminal.">
         <FilaConteo
           etiqueta="Efectivo en caja"
-          ayuda={`Fondo ${mxn2(fondoInicial)} + cobrado ${mxn2(r.cobros.efectivo)}${dev.efectivo ? ` − devuelto ${mxn2(dev.efectivo)}` : ''}${c.totalSalidas ? ` − salidas ${mxn2(c.totalSalidas)}` : ''}`}
+          ayuda={`Fondo ${mxn2(fondoInicial)} + cobrado ${mxn2(r.cobros.efectivo)}${dev.efectivo ? ` − devuelto ${mxn2(dev.efectivo)}` : ''}${c.pagosProveedor ? ` − proveedores ${mxn2(c.pagosProveedor)}` : ''}${c.reintegros ? ` + reintegros ${mxn2(c.reintegros)}` : ''}${c.totalSalidas ? ` − salidas ${mxn2(c.totalSalidas)}` : ''}`}
           esperado={c.esperado.efectivo}
           diferencia={contado ? c.diferencia.efectivo : null}
         >

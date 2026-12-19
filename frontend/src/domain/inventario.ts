@@ -1,4 +1,4 @@
-import { POCAS_PIEZAS, TALLAS } from './catalogo'
+import { TALLAS, minimoDe, seOfrece } from './catalogo'
 import { piezasEnTaller, piezasListas } from './pedidos'
 import type { Datos, EscuelaId, ItemInventario, Talla } from './tipos'
 
@@ -35,4 +35,68 @@ export const movimientosDe = (d: Datos, itemId: string) =>
     .reverse() // se registran en orden; así los empates de fecha quedan del último al primero
     .sort((a, b) => b.fecha.localeCompare(a.fecha))
 
-export const tallasConPocas = (item: ItemInventario) => TALLAS.filter((t) => item.stock[t] <= POCAS_PIEZAS)
+/* ---------- Aviso de poco inventario ----------
+ * Una talla está "por resurtir" cuando sus piezas libres (existencia menos lo apartado
+ * para pedidos) son el mínimo o menos. El mínimo es el del artículo o, si no tiene, el de la tienda.
+ */
+
+export interface RenglonResurtir {
+  item: ItemInventario
+  talla: Talla
+  existencia: number
+  apartadas: number
+  /** Piezas libres para vender */
+  disponible: number
+  minimo: number
+  /** Piezas sugeridas para comprar: lo que falta para tener el doble del mínimo (al menos 1) */
+  sugerido: number
+}
+
+/** Piezas apartadas de todos los pedidos de una vez (clave escuela|prenda|talla) */
+function mapaApartadas(d: Datos): Map<string, number> {
+  const mapa = new Map<string, number>()
+  for (const p of d.pedidos) {
+    if (p.cancelado) continue
+    for (const i of p.items) {
+      const n = piezasListas(i)
+      if (n > 0) {
+        const k = `${p.escuela}|${i.prenda}|${i.talla}`
+        mapa.set(k, (mapa.get(k) ?? 0) + n)
+      }
+    }
+  }
+  return mapa
+}
+
+export const sugeridoResurtir = (disponible: number, minimo: number) => Math.max(1, minimo * 2 - disponible)
+
+/** Tallas por resurtir de los artículos a la venta: primero las que no tienen piezas libres */
+export function porResurtir(d: Datos, items: readonly ItemInventario[] = d.inventario.filter(seOfrece)): RenglonResurtir[] {
+  const apartadasDe = mapaApartadas(d)
+  const lista: RenglonResurtir[] = []
+  for (const item of items) {
+    const minimo = minimoDe(item)
+    for (const talla of TALLAS) {
+      const apartadas = apartadasDe.get(`${item.escuela}|${item.prenda}|${talla}`) ?? 0
+      const disponible = Math.max(0, item.stock[talla] - apartadas)
+      if (disponible <= minimo) {
+        lista.push({
+          item,
+          talla,
+          existencia: item.stock[talla],
+          apartadas,
+          disponible,
+          minimo,
+          sugerido: sugeridoResurtir(disponible, minimo),
+        })
+      }
+    }
+  }
+  return lista.sort((a, b) => a.disponible - b.disponible || a.item.prenda.localeCompare(b.item.prenda, 'es') || a.talla - b.talla)
+}
+
+/** Tallas de un artículo por resurtir */
+export const tallasPorResurtir = (d: Datos, item: ItemInventario) =>
+  porResurtir(d, [item])
+    .map((r) => r.talla)
+    .sort((a, b) => a - b)

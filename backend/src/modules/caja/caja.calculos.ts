@@ -2,6 +2,7 @@
  * Reglas del corte de caja. No dependen de la base de datos.
  *
  *   efectivo esperado = fondo inicial + cobros en efectivo − devoluciones en efectivo − salidas de efectivo
+ *                       − pagos a proveedores con efectivo de la caja + reintegros de esos pagos
  *   (transferencia y tarjeta: cobros − devoluciones de ese método)
  *   diferencia        = lo contado − lo esperado   (negativa = falta dinero, positiva = sobra)
  *   retiro            = efectivo contado − fondo que se deja para el siguiente turno
@@ -99,6 +100,27 @@ export interface CancelacionCaja {
   usuario: string | null
 }
 
+/** Pago a un proveedor con el efectivo de la caja, registrado en el turno */
+export interface PagoProveedorCaja {
+  cuenta: string
+  proveedor: string
+  concepto: string
+  monto: number
+  /** Cuándo se registró */
+  fecha: Date | string
+  referencia: string | null
+  usuario: string | null
+}
+
+/**
+ * Pago con efectivo de la caja que salió en un turno ya cerrado y se anuló en este:
+ * el dinero regresa a la caja.
+ */
+export interface ReintegroCaja extends PagoProveedorCaja {
+  anuladoEn: Date | string
+  motivo: string
+}
+
 export interface DatosPeriodo {
   cobros: CobroCaja[]
   ventas: VentaCaja[]
@@ -107,6 +129,8 @@ export interface DatosPeriodo {
   entregas: EntregaCaja[]
   anulaciones: AnulacionCaja[]
   cancelaciones: CancelacionCaja[]
+  pagosProveedor?: PagoProveedorCaja[]
+  reintegros?: ReintegroCaja[]
 }
 
 /** Clasifica un renglón del kárdex por su tipo y su motivo */
@@ -159,6 +183,9 @@ export function resumirPeriodo(d: DatosPeriodo) {
       (a) => a.monto,
     )
 
+  const pagosProveedor = d.pagosProveedor ?? []
+  const reintegros = d.reintegros ?? []
+
   const piezasDe = (c: CategoriaMovimiento) => d.movimientos.filter((m) => m.categoria === c).reduce((s, m) => s + m.cantidad, 0)
   const ajustes = d.movimientos.filter((m) => m.categoria === 'ajuste')
 
@@ -203,6 +230,10 @@ export function resumirPeriodo(d: DatosPeriodo) {
     },
     anulaciones: d.anulaciones,
     cancelaciones: d.cancelaciones,
+    /** Pagos a proveedores con el efectivo de la caja (salen del efectivo esperado) */
+    pagosProveedor: { cantidad: pagosProveedor.length, total: sumar(pagosProveedor, (p) => p.monto), lista: pagosProveedor },
+    /** Pagos de turnos cerrados que se anularon en este: el efectivo regresa a la caja */
+    reintegros: { cantidad: reintegros.length, total: sumar(reintegros, (p) => p.monto), lista: reintegros },
   }
 }
 
@@ -218,10 +249,16 @@ export interface Declaracion {
 }
 
 /** Compara lo contado con lo que dice el sistema */
-export function cuadrarCaja(r: Pick<ResumenPeriodo, 'cobros'> & Partial<Pick<ResumenPeriodo, 'devoluciones'>>, d: Declaracion) {
+export function cuadrarCaja(
+  r: Pick<ResumenPeriodo, 'cobros'> & Partial<Pick<ResumenPeriodo, 'devoluciones' | 'pagosProveedor' | 'reintegros'>>,
+  d: Declaracion,
+) {
   const totalSalidas = sumar(d.salidas, (s) => s.monto)
   const dev = r.devoluciones ?? { efectivo: 0, transferencia: 0, tarjeta: 0 }
-  const esperadoEfectivo = r2(d.fondoInicial + r.cobros.efectivo - dev.efectivo - totalSalidas)
+  // Los cortes viejos no traen pagos a proveedores
+  const pagosProveedor = r.pagosProveedor?.total ?? 0
+  const reintegros = r.reintegros?.total ?? 0
+  const esperadoEfectivo = r2(d.fondoInicial + r.cobros.efectivo - dev.efectivo - totalSalidas - pagosProveedor + reintegros)
   const esperadoTransferencia = r2(r.cobros.transferencia - dev.transferencia)
   const esperadoTarjeta = r2(r.cobros.tarjeta - dev.tarjeta)
   const difEfectivo = r2(d.efectivo - esperadoEfectivo)
@@ -229,6 +266,8 @@ export function cuadrarCaja(r: Pick<ResumenPeriodo, 'cobros'> & Partial<Pick<Res
   const difTarjeta = r2(d.tarjeta - esperadoTarjeta)
   return {
     totalSalidas,
+    pagosProveedor,
+    reintegros,
     esperadoEfectivo,
     esperadoTransferencia,
     esperadoTarjeta,

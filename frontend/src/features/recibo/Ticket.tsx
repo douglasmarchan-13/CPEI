@@ -1,6 +1,6 @@
 import { BadgeCheck, CircleCheck, FileCheck2, Package, Scissors, Shirt } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { TIENDA, escuelaDe } from '../../domain/catalogo'
+import { TIENDA, contactoTienda, escuelaDe } from '../../domain/catalogo'
 import { porRetirar, textoEntregadas, textoListas, textoTaller, totalPedido, type DatosRecibo } from '../../domain/pedidos'
 import { fCorta, fFecha, fHora, mxn2 } from '../../utils/formato'
 
@@ -54,10 +54,8 @@ export function Ticket({ recibo }: { recibo: DatosRecibo }) {
             <Shirt className="size-7" />
           </div>
           <h2 className="mt-2 text-2xl font-extrabold">{TIENDA.nombre}</h2>
-          <p className="text-xs text-navy-100">{TIENDA.direccion}</p>
-          <p className="text-xs text-navy-100">
-            Tel. {TIENDA.telefono} · {TIENDA.rfc}
-          </p>
+          {TIENDA.direccion && <p className="text-xs text-navy-100">{TIENDA.direccion}</p>}
+          {contactoTienda() && <p className="text-xs text-navy-100">{contactoTienda()}</p>}
         </div>
 
         <div className="px-5 pt-4 text-center">

@@ -1,10 +1,12 @@
 import { HandCoins, Package, Scissors, Search, SearchX, Wallet } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
+import { Exportar } from '../../components/Exportar'
 import { BotonFlotante, Segmentado, TarjetaStat, Vacio } from '../../components/ui'
+import { hojaPedidos, nombreAlcance, subtitulo } from '../../domain/reportes'
 import { escuelaDe } from '../../domain/catalogo'
 import { abonadoPedido, estaPagado, listasParaEntregar, porSurtir, saldoPedido, ultimoAbono } from '../../domain/pedidos'
-import { useAviso, useDatos, useUi } from '../../store/contextos'
+import { useAviso, useDatos, useEscuela, useUi } from '../../store/contextos'
 import { mxn, normalizar, plural } from '../../utils/formato'
 import { AbonoHoja } from './AbonoHoja'
 import { CorreccionesHoja } from './CorreccionesHoja'
@@ -14,8 +16,17 @@ import { PedidoCard } from './PedidoCard'
 
 type Filtro = 'todos' | 'saldo' | 'pagado' | 'taller' | 'cancelados'
 
+const ETIQUETA_FILTRO: Record<Filtro, string> = {
+  todos: 'Todos los pedidos',
+  saldo: 'Con saldo',
+  pagado: 'Liquidados',
+  taller: 'Con piezas en taller',
+  cancelados: 'Cancelados',
+}
+
 export function PedidosPage() {
   const { datos } = useDatos()
+  const { escuela } = useEscuela()
   const { setRecibo } = useUi()
   const { avisar } = useAviso()
   const navegar = useNavigate()
@@ -106,6 +117,16 @@ export function PedidosPage() {
             className="h-14 w-full rounded-2xl border-2 border-slate-200 bg-white pr-4 pl-12 text-base shadow-sm placeholder:text-slate-400 focus:border-navy-500 focus:outline-none"
           />
         </label>
+        <Exportar
+          className="lg:ml-auto"
+          archivo={`pedidos-${escuelaDe(escuela).corto}`}
+          hojas={() => [
+            hojaPedidos(
+              lista,
+              subtitulo(nombreAlcance(escuela), ETIQUETA_FILTRO[filtro], busqueda.trim() && `Búsqueda: "${busqueda.trim()}"`),
+            ),
+          ]}
+        />
       </div>
 
       <div className="md:max-w-xl">

@@ -1,7 +1,7 @@
 import { Check, Clock3, Search, SearchX } from 'lucide-react'
 import { useState } from 'react'
 import { Vacio } from '../../components/ui'
-import { ESCUELAS, PEDIDOS_CON_SALDO } from '../../domain/catalogo'
+import { ESCUELAS, PEDIDOS_CON_SALDO, POR_RESURTIR } from '../../domain/catalogo'
 import type { Escuela, EscuelaId } from '../../domain/tipos'
 import { normalizar } from '../../utils/formato'
 
@@ -79,6 +79,7 @@ export function SelectorEscuela({
 
 function TarjetaEscuela({ escuela: e, activa, onClick }: { escuela: Escuela; activa: boolean; onClick(): void }) {
   const conSaldo = PEDIDOS_CON_SALDO[e.id] ?? 0
+  const resurtir = POR_RESURTIR[e.id] ?? 0
   return (
     <button
       type="button"
@@ -95,6 +96,11 @@ function TarjetaEscuela({ escuela: e, activa, onClick }: { escuela: Escuela; act
       </span>
       {conSaldo > 0 && (
         <span className="shrink-0 rounded-full bg-red-50 px-2 py-1 text-[11px] font-bold text-red-700">{conSaldo} con saldo</span>
+      )}
+      {resurtir > 0 && (
+        <span className="shrink-0 rounded-full bg-orange-50 px-2 py-1 text-[11px] font-bold text-orange-700" title="Tallas por resurtir">
+          {resurtir} por resurtir
+        </span>
       )}
       {activa && <Check className="size-6 shrink-0 text-navy-700" aria-label="Escuela actual" />}
     </button>

@@ -58,6 +58,13 @@ export class ActualizarItemDto {
   @IsOptional()
   @IsBoolean()
   activo?: boolean
+
+  /** Mínimo propio para el aviso de poco inventario; null = usar el de la tienda. @example 5 */
+  @IsOptional()
+  @IsInt({ message: 'El mínimo debe ser un número entero de piezas' })
+  @Min(0)
+  @Max(999)
+  minimo?: number | null
 }
 
 export class AjusteDto {

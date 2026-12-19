@@ -7,6 +7,7 @@ import { CONFIGURACION, leerConfiguracion, type Configuracion } from './config'
 import { ENTIDADES } from './database/entities'
 import { AdminModule } from './modules/admin/admin.module'
 import { AuthModule } from './modules/auth/auth.module'
+import { BitacoraModule } from './modules/bitacora/bitacora.module'
 import { CajaModule } from './modules/caja/caja.module'
 import { ClientesModule } from './modules/clientes/clientes.module'
 import { CatalogoModule } from './modules/catalogo/catalogo.module'
@@ -62,6 +63,7 @@ class ConfiguracionModule {}
     InvitacionesModule,
     AdminModule,
     DashboardModule,
+    BitacoraModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })

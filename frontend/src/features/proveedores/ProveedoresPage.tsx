@@ -1,22 +1,22 @@
 import { AlarmClock, BookUser, Building2, CalendarClock, Landmark, PartyPopper } from 'lucide-react'
 import { useState } from 'react'
+import { Exportar } from '../../components/Exportar'
 import { BotonFlotante, Segmentado, TarjetaStat, Vacio } from '../../components/ui'
-import { estadoCuenta } from '../../domain/proveedores'
-import { api, seg, textoError } from '../../services/api'
-import { useAviso, useDatos } from '../../store/contextos'
+import { hojasCuentas, subtitulo } from '../../domain/reportes'
+import { estadoCuenta, saldoCuenta } from '../../domain/proveedores'
+import { useDatos } from '../../store/contextos'
 import { mxn, plural } from '../../utils/formato'
 import { CuentaCard } from './CuentaCard'
-import { DetalleCuentaHoja } from './DetalleCuentaHoja'
+import { DetalleCuentaHoja, type ModoCuenta } from './DetalleCuentaHoja'
 import { DirectorioProveedoresHoja } from './DirectorioProveedoresHoja'
 import { NuevaCuentaHoja } from './NuevaCuentaHoja'
 
 type Filtro = 'pendientes' | 'pagados' | 'todos'
 
 export function ProveedoresPage() {
-  const { datos, ejecutar } = useDatos()
-  const { avisar } = useAviso()
+  const { datos } = useDatos()
   const [filtro, setFiltro] = useState<Filtro>('pendientes')
-  const [detalle, setDetalle] = useState<string | null>(null)
+  const [detalle, setDetalle] = useState<{ id: string; modo: ModoCuenta } | null>(null)
   const [nueva, setNueva] = useState(false)
   const [directorio, setDirectorio] = useState(false)
   const nProveedores = (datos.catalogo?.proveedores ?? []).filter((p) => p.activo).length
@@ -26,35 +26,12 @@ export function ProveedoresPage() {
   const pagadas = cuentas.filter((c) => c.pagado)
   const vencidas = pendientes.filter((c) => estadoCuenta(c).tono === 'vencido')
   const pronto = pendientes.filter((c) => estadoCuenta(c).tono === 'pronto')
-  const suma = (lista: typeof cuentas) => lista.reduce((s, c) => s + c.monto, 0)
+  // Lo que falta por pagar (descontando los pagos parciales)
+  const suma = (lista: typeof cuentas) => lista.reduce((s, c) => s + saldoCuenta(c), 0)
 
   const lista = (filtro === 'pendientes' ? pendientes : filtro === 'pagados' ? pagadas : cuentas)
     .slice()
     .sort((a, b) => Number(a.pagado) - Number(b.pagado) || new Date(a.vence).getTime() - new Date(b.vence).getTime())
-
-  const marcar = (id: string, pagado: boolean) => ejecutar(() => api.patch(`/cuentas/${seg(id)}/pago`, { pagado }))
-  const pagar = async (id: string) => {
-    const c = cuentas.find((x) => x.id === id)
-    try {
-      await marcar(id, true)
-    } catch (e) {
-      avisar(textoError(e, 'No se pudo registrar el pago'), 'alerta')
-      return
-    }
-    setDetalle(null)
-    avisar(`Pago a ${c?.proveedor ?? 'proveedor'} registrado`, 'ok', {
-      etiqueta: 'Deshacer',
-      hacer: () => void marcar(id, false).catch((e) => avisar(textoError(e), 'alerta')),
-    })
-  }
-  const deshacer = async (id: string) => {
-    try {
-      await marcar(id, false)
-      setDetalle(null)
-    } catch (e) {
-      avisar(textoError(e, 'No se pudo regresar a pendiente'), 'alerta')
-    }
-  }
 
   return (
     <div className="space-y-4 md:space-y-5">
@@ -72,6 +49,15 @@ export function ProveedoresPage() {
           <BookUser className="size-4" />
           Directorio de proveedores ({nProveedores})
         </button>
+        <Exportar
+          archivo="cuentas-por-pagar"
+          hojas={() =>
+            hojasCuentas(
+              lista,
+              subtitulo('Toda la empresa', filtro === 'pendientes' ? 'Pendientes' : filtro === 'pagados' ? 'Pagadas' : 'Todas las cuentas'),
+            )
+          }
+        />
       </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div className="col-span-2 rounded-2xl bg-navy-700 p-5 text-white shadow-sm">
@@ -118,9 +104,8 @@ export function ProveedoresPage() {
             <CuentaCard
               key={c.id}
               cuenta={c}
-              onDetalle={() => setDetalle(c.id)}
-              onPagar={() => pagar(c.id)}
-              onDeshacer={() => deshacer(c.id)}
+              onDetalle={() => setDetalle({ id: c.id, modo: 'detalle' })}
+              onPagar={() => setDetalle({ id: c.id, modo: 'pagar' })}
             />
           ))
         ) : (
@@ -129,14 +114,14 @@ export function ProveedoresPage() {
       </div>
 
       <BotonFlotante etiqueta="Nueva cuenta" onClick={() => setNueva(true)} />
-      <DetalleCuentaHoja cuentaId={detalle} onCerrar={() => setDetalle(null)} onPagar={pagar} onDeshacer={deshacer} />
+      <DetalleCuentaHoja abierta={detalle} onCerrar={() => setDetalle(null)} />
       <DirectorioProveedoresHoja abierta={directorio} onCerrar={() => setDirectorio(false)} />
       <NuevaCuentaHoja
         abierta={nueva}
         onCerrar={() => setNueva(false)}
         onCreada={(id) => {
           setFiltro('pendientes')
-          setDetalle(id)
+          setDetalle({ id, modo: 'detalle' })
         }}
       />
     </div>

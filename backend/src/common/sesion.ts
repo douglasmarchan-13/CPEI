@@ -18,6 +18,19 @@ export interface Sesion {
   zona: string
   /** Tiene que cambiar su contraseña antes de usar el sistema */
   debeCambiarPassword: boolean
+  /** Lo que el servicio anota para la bitácora (valores de antes de una edición) */
+  bitacora?: NotaBitacora
+}
+
+/** Notas de un servicio para la bitácora de esta petición */
+export interface NotaBitacora {
+  /** Valores antes de editar, con los mismos nombres que la respuesta (para guardar antes → después) */
+  antes?: Record<string, unknown>
+}
+
+/** Guarda los valores de antes de una edición para que la bitácora registre qué cambió */
+export function anotarAntes(s: Sesion, antes: Record<string, unknown>) {
+  s.bitacora = { ...s.bitacora, antes }
 }
 
 /** Contenido del token de sesión */

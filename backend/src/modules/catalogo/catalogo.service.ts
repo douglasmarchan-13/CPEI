@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common'
 import { InjectDataSource } from '@nestjs/typeorm'
 import type { DataSource, EntityManager } from 'typeorm'
-import type { Sesion } from '../../common/sesion'
+import { anotarAntes, type Sesion } from '../../common/sesion'
 import { Escuela, Prenda } from '../../database/entities'
 import type { ActualizarEscuelaDto, ActualizarPrendaDto, CrearEscuelaDto, CrearPrendaDto } from './catalogo.dto'
 import { mapEscuela, mapPrenda } from './catalogo.mapper'
@@ -59,6 +59,23 @@ export class CatalogoService {
     const repo = this.db.getRepository(Escuela)
     const e = await repo.findOneBy({ empresaId: s.empresaId, clave })
     if (!e) throw new NotFoundException(`No existe la escuela "${clave}"`)
+    anotarAntes(s, { ...mapEscuela(e) })
+    if (dto.activa === false && e.activa) {
+      // Dada de baja ya no aparece en el selector: sus pedidos quedarían sin poder atenderse
+      const [{ n }]: { n: number }[] = await this.db.query(
+        `select count(*)::int as n
+           from pedidos p
+          where p.empresa_id = $1 and p.escuela_id = $2 and p.cancelado_en is null
+            and (exists (select 1 from pedido_items i where i.pedido_id = p.id and i.entregadas < i.cantidad)
+                 or (select coalesce(sum(i.cantidad * i.precio_unitario), 0) from pedido_items i where i.pedido_id = p.id)
+                    > (select coalesce(sum(a.monto), 0) from abonos a where a.pedido_id = p.id and a.anulado_en is null))`,
+        [s.empresaId, e.id],
+      )
+      if (n > 0)
+        throw new ConflictException(
+          `${e.corto} tiene ${n} pedido${n === 1 ? '' : 's'} sin entregar o con saldo. Entrégalos, cóbralos o cancélalos antes de darla de baja.`,
+        )
+    }
     Object.assign(e, sinIndefinidos(dto))
     return mapEscuela(await repo.save(e))
   }
@@ -84,16 +101,28 @@ export class CatalogoService {
     return mapPrenda(await repo.save(p))
   }
 
+  /**
+   * Al cambiar el nombre, los pedidos con esa prenda también lo toman: la pantalla
+   * relaciona los renglones del pedido con el inventario por el nombre.
+   */
   async actualizarPrenda(s: Sesion, clave: string, dto: ActualizarPrendaDto) {
-    const repo = this.db.getRepository(Prenda)
-    const p = await repo.findOneBy({ empresaId: s.empresaId, clave })
-    if (!p) throw new NotFoundException(`No existe la prenda "${clave}"`)
-    if (dto.nombre && dto.nombre.trim() !== p.nombre) {
-      if (await repo.existsBy({ empresaId: s.empresaId, nombre: dto.nombre.trim() }))
-        throw new ConflictException('Ya existe una prenda con ese nombre')
-    }
-    Object.assign(p, sinIndefinidos(dto))
-    return mapPrenda(await repo.save(p))
+    return this.db.transaction(async (m) => {
+      const p = await m.findOneBy(Prenda, { empresaId: s.empresaId, clave })
+      if (!p) throw new NotFoundException(`No existe la prenda "${clave}"`)
+      anotarAntes(s, { ...mapPrenda(p) })
+      const nombre = dto.nombre?.trim()
+      if (nombre && nombre !== p.nombre) {
+        if (await m.existsBy(Prenda, { empresaId: s.empresaId, nombre })) throw new ConflictException('Ya existe una prenda con ese nombre')
+        await m.query(
+          `update pedido_items pi set prenda = $1
+             from inventario_items ii
+            where ii.id = pi.item_id and ii.prenda_id = $2 and ii.empresa_id = $3`,
+          [nombre, p.id, s.empresaId],
+        )
+      }
+      Object.assign(p, sinIndefinidos(dto))
+      return mapPrenda(await m.save(p))
+    })
   }
 }
 

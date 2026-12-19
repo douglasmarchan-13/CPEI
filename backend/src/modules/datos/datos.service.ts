@@ -2,14 +2,15 @@ import { Injectable } from '@nestjs/common'
 import { InjectDataSource } from '@nestjs/typeorm'
 import { In, type DataSource, type EntityManager } from 'typeorm'
 import type { Sesion } from '../../common/sesion'
-import { Compra, CuentaPorPagar, Empresa, Escuela, Movimiento, Pedido, Prenda } from '../../database/entities'
+import { stockVacio } from '../../common/dominio'
+import { Compra, CuentaPorPagar, Empresa, Escuela, InventarioItem, Movimiento, Pedido, Prenda } from '../../database/entities'
 import { verSiguienteFolio } from '../../database/folios'
 import { inicioTurnoAbierto } from '../caja/caja.turno'
 import { mapEscuela, mapPrenda } from '../catalogo/catalogo.mapper'
 import { mapCompra } from '../compras/compras.mapper'
 import { mapEmpresa } from '../empresa/empresa.mapper'
 import { InventarioService } from '../inventario/inventario.service'
-import { mapItem, mapMovimiento } from '../inventario/inventario.mapper'
+import { mapItem, mapMovimiento, tallasPorResurtir, type Reservas } from '../inventario/inventario.mapper'
 import { mapPedido } from '../pedidos/pedidos.mapper'
 import { ProveedoresService } from '../proveedores/proveedores.service'
 import { mapCuenta } from '../proveedores/proveedores.mapper'
@@ -40,26 +41,28 @@ export class DatosService {
       // undefined = todas las escuelas; null = ninguna
       const escuelaId = escuela === undefined ? undefined : (escuelas.find((x) => x.clave === escuela)?.id ?? null)
 
-      const [empresa, prendas, pedidos, cuentas, items, compras, proveedores, nextFolio, pendientes, turnoDesde] = await Promise.all([
-        m.findOneByOrFail(Empresa, { id: e }),
-        m.find(Prenda, { where: { empresaId: e }, order: { nombre: 'ASC' } }),
-        escuelaId === null
-          ? Promise.resolve([] as Pedido[])
-          : m.find(Pedido, {
-              where: { empresaId: e, ...(escuelaId ? { escuelaId } : {}) },
-              relations: { escuela: true, items: true, abonos: true, entregas: { items: true } },
-              order: { folio: 'ASC' },
-            }),
-        m.find(CuentaPorPagar, { where: { empresaId: e }, relations: { proveedor: true }, order: { folio: 'ASC' } }),
-        escuelaId === null
-          ? Promise.resolve([])
-          : this.inventario.itemsDeEmpresa(m, e).then((todos) => (escuelaId ? todos.filter((i) => i.escuelaId === escuelaId) : todos)),
-        this.compras(m, e, escuelaId),
-        this.proveedores.catalogo(m, e),
-        verSiguienteFolio(m, e, 'recibo'),
-        this.pedidosConSaldo(m, e),
-        inicioTurnoAbierto(m, e, s.zona),
-      ])
+      const [empresa, prendas, pedidos, cuentas, todosLosItems, compras, proveedores, nextFolio, pendientes, turnoDesde, reservas] =
+        await Promise.all([
+          m.findOneByOrFail(Empresa, { id: e }),
+          m.find(Prenda, { where: { empresaId: e }, order: { nombre: 'ASC' } }),
+          escuelaId === null
+            ? Promise.resolve([] as Pedido[])
+            : m.find(Pedido, {
+                where: { empresaId: e, ...(escuelaId ? { escuelaId } : {}) },
+                relations: { escuela: true, items: true, abonos: true, entregas: { items: true } },
+                order: { folio: 'ASC' },
+              }),
+          m.find(CuentaPorPagar, { where: { empresaId: e }, relations: { proveedor: true, pagos: true }, order: { folio: 'ASC' } }),
+          this.inventario.itemsDeEmpresa(m, e),
+          this.compras(m, e, escuelaId),
+          this.proveedores.catalogo(m, e),
+          verSiguienteFolio(m, e, 'recibo'),
+          this.pedidosConSaldo(m, e),
+          inicioTurnoAbierto(m, e, s.zona),
+          this.inventario.reservas(m, e),
+        ])
+      const items = escuelaId === null ? [] : escuelaId ? todosLosItems.filter((i) => i.escuelaId === escuelaId) : todosLosItems
+      const porResurtir = this.porResurtir(todosLosItems, reservas, empresa.minimoExistencias)
       const movimientos =
         escuelaId === null || (escuelaId && !items.length)
           ? []
@@ -81,7 +84,11 @@ export class DatosService {
         compras: compras.map(mapCompra),
         catalogo: {
           tienda: mapEmpresa(empresa),
-          escuelas: escuelas.map((x) => ({ ...mapEscuela(x), pedidosConSaldo: pendientes.get(x.id) ?? 0 })),
+          escuelas: escuelas.map((x) => ({
+            ...mapEscuela(x),
+            pedidosConSaldo: pendientes.get(x.id) ?? 0,
+            porResurtir: porResurtir.get(x.id) ?? 0,
+          })),
           prendas: prendas.map(mapPrenda),
           /** Catálogo de proveedores con su contacto y datos de pago */
           proveedores,
@@ -110,6 +117,17 @@ export class DatosService {
       relations: { proveedor: true, cuenta: true, renglones: { item: { escuela: true, prenda: true } } },
       order: { folio: 'ASC' },
     })
+  }
+
+  /** Cuántas tallas por resurtir tiene cada escuela (solo artículos a la venta) */
+  private porResurtir(items: InventarioItem[], reservas: Map<string, Reservas>, minimo: number): Map<string, number> {
+    const vacio: Reservas = { apartadas: stockVacio(), enTaller: stockVacio() }
+    const n = new Map<string, number>()
+    for (const i of items) {
+      if (!i.activo || !i.prenda.activa) continue
+      n.set(i.escuelaId, (n.get(i.escuelaId) ?? 0) + tallasPorResurtir(i, reservas.get(i.id) ?? vacio, minimo).length)
+    }
+    return n
   }
 
   /** Cuántos pedidos con saldo tiene cada escuela (se muestra en el selector de escuela) */

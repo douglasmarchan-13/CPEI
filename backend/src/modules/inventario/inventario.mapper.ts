@@ -1,4 +1,4 @@
-import { POCAS_PIEZAS, precioDe, stockVacio, TALLAS, type Talla } from '../../common/dominio'
+import { precioDe, stockVacio, TALLAS, type Talla } from '../../common/dominio'
 import type { InventarioItem, Movimiento } from '../../database/entities'
 
 /** Igual que ItemInventario del frontend (id = clave 'I01', escuela = 'bj', prenda = nombre) */
@@ -10,6 +10,9 @@ export function mapItem(i: InventarioItem) {
     escuela: i.escuela.clave,
     prenda: i.prenda.nombre,
     precio: i.precio,
+    activo: i.activo,
+    /** Mínimo propio para el aviso de poco inventario (null = el de la tienda) */
+    minimo: i.minimo,
     ...(i.costo !== null ? { costo: i.costo } : {}),
     stock,
   }
@@ -24,15 +27,27 @@ export interface Reservas {
   enTaller: Record<Talla, number>
 }
 
+/** Piezas libres para vender: existencia menos lo apartado para pedidos */
+export function disponiblePorTalla(i: InventarioItem, r: Reservas): Record<Talla, number> {
+  const d = stockVacio()
+  for (const e of i.existencias ?? []) d[e.talla] = e.existencia
+  for (const t of TALLAS) d[t] = Math.max(0, d[t] - r.apartadas[t])
+  return d
+}
+
+/** Tallas por resurtir: con el mínimo de piezas libres o menos (el del artículo o, si no tiene, el de la tienda) */
+export function tallasPorResurtir(i: InventarioItem, r: Reservas, minimoTienda: number): Talla[] {
+  const minimo = i.minimo ?? minimoTienda
+  const d = disponiblePorTalla(i, r)
+  return TALLAS.filter((t) => d[t] <= minimo)
+}
+
 /** Item con todo lo que necesita la pantalla de inventario */
-export function mapItemDetallado(i: InventarioItem, r: Reservas) {
+export function mapItemDetallado(i: InventarioItem, r: Reservas, minimoTienda: number) {
   const base = mapItem(i)
   const precios = stockVacio()
-  const disponible = stockVacio()
-  for (const t of TALLAS) {
-    precios[t] = precioDe(i.precio, i.prenda.aumentoPorTalla, t)
-    disponible[t] = Math.max(0, base.stock[t] - r.apartadas[t])
-  }
+  const disponible = disponiblePorTalla(i, r)
+  for (const t of TALLAS) precios[t] = precioDe(i.precio, i.prenda.aumentoPorTalla, t)
   return {
     ...base,
     prendaClave: i.prenda.clave,
@@ -43,7 +58,10 @@ export function mapItemDetallado(i: InventarioItem, r: Reservas) {
     enTaller: r.enTaller,
     disponible,
     piezas: TALLAS.reduce((s, t) => s + base.stock[t], 0),
-    tallasConPocas: TALLAS.filter((t) => base.stock[t] <= POCAS_PIEZAS),
+    /** El mínimo que aplica (el del artículo o el de la tienda) */
+    minimoAplicado: i.minimo ?? minimoTienda,
+    /** Tallas con el mínimo de piezas libres o menos */
+    tallasConPocas: tallasPorResurtir(i, r, minimoTienda),
   }
 }
 

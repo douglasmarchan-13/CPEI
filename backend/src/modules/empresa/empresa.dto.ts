@@ -1,32 +1,36 @@
-import { IsBoolean, IsEmail, IsIn, IsOptional, IsString, IsTimeZone, MaxLength, MinLength } from 'class-validator'
+import { Transform } from 'class-transformer'
+import { IsBoolean, IsEmail, IsIn, IsInt, IsOptional, IsString, IsTimeZone, Max, MaxLength, Min, MinLength } from 'class-validator'
 import { ROLES_EMPRESA, type RolEmpresa } from '../../common/dominio'
+import { CampoRfc, TextoTienda } from '../../common/tienda'
 
 export class ActualizarEmpresaDto {
   @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
-  @MinLength(1)
+  @MinLength(1, { message: 'Escribe el nombre de la tienda' })
   @MaxLength(120)
   nombre?: string
 
-  @IsOptional()
-  @IsString()
-  @MaxLength(200)
+  @TextoTienda(200)
   direccion?: string
 
-  @IsOptional()
-  @IsString()
-  @MaxLength(40)
+  @TextoTienda(40)
   telefono?: string
 
-  @IsOptional()
-  @IsString()
-  @MaxLength(40)
+  @CampoRfc()
   rfc?: string
 
   /** @example America/Mexico_City */
   @IsOptional()
   @IsTimeZone()
   zonaHoraria?: string
+
+  /** Avisar "por resurtir" cuando una talla tenga estas piezas libres o menos. @example 3 */
+  @IsOptional()
+  @IsInt({ message: 'El mínimo debe ser un número entero de piezas' })
+  @Min(0)
+  @Max(999)
+  minimoExistencias?: number
 }
 
 export class CrearUsuarioDto {
@@ -52,8 +56,9 @@ export class CrearUsuarioDto {
 
 export class ActualizarUsuarioDto {
   @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
-  @MinLength(1)
+  @MinLength(1, { message: 'Escribe el nombre de la tienda' })
   @MaxLength(120)
   nombre?: string
 

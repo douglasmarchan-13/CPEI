@@ -1,36 +1,48 @@
-import { ArrowLeft, ChevronRight, History, Printer, Receipt, Search } from 'lucide-react'
+import { ArrowLeft, Ban, ChevronRight, History, Printer, Receipt, Search } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
+import { Exportar } from '../../components/Exportar'
 import { IconoWhatsApp, Segmentado, Vacio } from '../../components/ui'
+import { hojaRecibos, nombreAlcance, subtitulo } from '../../domain/reportes'
 import { escuelaDe, METODOS_PAGO } from '../../domain/catalogo'
-import { datosRecibo, todosLosRecibos } from '../../domain/pedidos'
+import { enPeriodo, historialRecibos, PERIODOS, totalCobrado, type Periodo } from '../../domain/historial'
+import { datosRecibo } from '../../domain/pedidos'
 import type { MetodoPago } from '../../domain/tipos'
-import { useDatos, useUi } from '../../store/contextos'
-import { fCorta, mxn, normalizar, plural, soloDigitos } from '../../utils/formato'
+import { useDatos, useEscuela, useUi } from '../../store/contextos'
+import { fCorta, fFecha, fHora, mxn, normalizar, plural, soloDigitos } from '../../utils/formato'
 import { Ticket } from './Ticket'
 import { WhatsAppHoja } from './WhatsAppHoja'
 
 export function ReciboPage() {
   const { datos } = useDatos()
+  const { escuela } = useEscuela()
   const { recibo: seleccion, setRecibo } = useUi()
   const navegar = useNavigate()
   const [enviar, setEnviar] = useState(false)
   const [busqueda, setBusqueda] = useState('')
   const [metodo, setMetodo] = useState<MetodoPago | 'todos'>('todos')
 
-  const recibos = useMemo(() => todosLosRecibos(datos.pedidos), [datos.pedidos])
-  // Si no hay uno elegido, se muestra el más reciente
-  const elegido = seleccion ?? (recibos[0] && { pedidoId: recibos[0].pedido.id, folio: recibos[0].abono.folio })
+  const [periodo, setPeriodo] = useState<Periodo>('todo')
+  const [conAnulados, setConAnulados] = useState(false)
+
+  const recibos = useMemo(() => historialRecibos(datos.pedidos, conAnulados), [datos.pedidos, conAnulados])
+  const anulados = useMemo(() => datos.pedidos.reduce((n, p) => n + p.abonos.filter((a) => a.anulado).length, 0), [datos.pedidos])
+  // Si no hay uno elegido, se muestra el más reciente que siga vigente
+  const reciente = recibos.find((r) => !r.anulado)
+  const elegido = seleccion ?? (reciente && { pedidoId: reciente.pedido.id, folio: reciente.abono.folio })
   const pedido = elegido ? datos.pedidos.find((p) => p.id === elegido.pedidoId) : undefined
   const recibo = pedido && elegido ? datosRecibo(pedido, elegido.folio) : null
+  // Un recibo anulado ya no tiene ticket: se muestra cuándo y por qué se anuló
+  const abonoAnulado = !recibo && pedido && elegido ? pedido.abonos.find((a) => a.folio === elegido.folio && a.anulado) : undefined
 
   // Busca por alumno, papá/tutor, teléfono, folio, pedido, monto, fecha, escuela, grado o método de pago
   const coincidentes = useMemo(() => {
     const q = normalizar(busqueda.trim())
-    if (!q) return recibos
+    const delPeriodo = periodo === 'todo' ? recibos : recibos.filter((r) => enPeriodo(r.abono.fecha, periodo))
+    if (!q) return delPeriodo
     // Si escriben solo números (con espacios o guiones) también se compara contra el teléfono
     const tel = /^[\d\s-]+$/.test(q) ? soloDigitos(q) : ''
-    return recibos.filter(({ pedido: p, abono: a }) => {
+    return delPeriodo.filter(({ pedido: p, abono: a }) => {
       const texto = normalizar(
         [
           a.folio,
@@ -47,12 +59,14 @@ export function ReciboPage() {
       )
       return texto.includes(q) || (tel.length >= 4 && p.tel.includes(tel))
     })
-  }, [recibos, busqueda])
+  }, [recibos, busqueda, periodo])
 
   const filtrados = metodo === 'todos' ? coincidentes : coincidentes.filter((r) => r.abono.metodo === metodo)
-  const filtrando = busqueda.trim() !== '' || metodo !== 'todos'
-  const visibles = filtrados.slice(0, filtrando ? 100 : 15)
-  const totalFiltrado = filtrados.reduce((s, r) => s + r.abono.monto, 0)
+  const filtrando = busqueda.trim() !== '' || metodo !== 'todos' || periodo !== 'todo'
+  const [mostrar, setMostrar] = useState(15)
+  const visibles = filtrados.slice(0, filtrando ? Math.max(mostrar, 100) : mostrar)
+  const totalFiltrado = totalCobrado(filtrados)
+  const anuladosFiltrados = filtrados.filter((r) => r.anulado).length
 
   return (
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,440px)_minmax(0,1fr)] xl:gap-8">
@@ -89,16 +103,51 @@ export function ReciboPage() {
               </div>
             </div>
           </>
+        ) : pedido && abonoAnulado?.anulado ? (
+          <div className="rounded-2xl border-2 border-red-200 bg-white p-5 shadow-sm">
+            <p className="flex items-center gap-2 text-lg font-extrabold text-red-700">
+              <Ban className="size-5" />
+              Recibo {abonoAnulado.folio} anulado
+            </p>
+            <dl className="mt-3 space-y-1.5 text-sm">
+              <Dato etiqueta="Alumno" valor={`${pedido.alumno} · ${escuelaDe(pedido.escuela).corto}`} />
+              <Dato etiqueta="Pedido" valor={pedido.id} />
+              <Dato etiqueta="Monto" valor={`${mxn(abonoAnulado.monto)} · ${abonoAnulado.metodo}`} />
+              <Dato etiqueta="Cobrado" valor={`${fFecha(abonoAnulado.fecha)} · ${fHora(abonoAnulado.fecha)}`} />
+              <Dato etiqueta="Anulado" valor={`${fFecha(abonoAnulado.anulado.fecha)} · ${fHora(abonoAnulado.anulado.fecha)}`} />
+              <Dato etiqueta="Motivo" valor={abonoAnulado.anulado.motivo} />
+            </dl>
+            <p className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">
+              Este pago ya no cuenta: no suma a lo abonado del pedido ni al corte de caja, y no se puede enviar ni imprimir.
+            </p>
+          </div>
         ) : (
           <Vacio icono={Receipt} titulo="Sin recibo seleccionado" texto="Registra un abono o toca “Ver recibo” en un pedido." />
         )}
       </section>
 
       <section className="lg:sticky lg:top-28">
-        <h2 className="mb-2 flex items-center gap-1.5 text-sm font-bold tracking-wide text-slate-500 uppercase">
-          <History className="size-4" />
-          {filtrando ? 'Resultados' : 'Recibos recientes'}
-        </h2>
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <h2 className="flex items-center gap-1.5 text-sm font-bold tracking-wide text-slate-500 uppercase">
+            <History className="size-4" />
+            {filtrando ? 'Resultados' : 'Recibos recientes'}
+          </h2>
+          <Exportar
+            archivo={`recibos-${escuelaDe(escuela).corto}`}
+            hojas={() => [
+              hojaRecibos(
+                filtrados,
+                subtitulo(
+                  nombreAlcance(escuela),
+                  PERIODOS.find((p) => p.valor === periodo)?.etiqueta,
+                  metodo !== 'todos' && metodo,
+                  busqueda.trim() && `Búsqueda: "${busqueda.trim()}"`,
+                  conAnulados && 'Incluye anulados',
+                ),
+              ),
+            ]}
+          />
+        </div>
 
         <div className="mb-3 space-y-3">
           <label className="relative block">
@@ -113,6 +162,14 @@ export function ReciboPage() {
             />
           </label>
           <Segmentado
+            valor={periodo}
+            onCambio={(p) => {
+              setPeriodo(p)
+              setMostrar(15)
+            }}
+            opciones={PERIODOS}
+          />
+          <Segmentado
             valor={metodo}
             onCambio={setMetodo}
             opciones={[
@@ -124,9 +181,21 @@ export function ReciboPage() {
               })),
             ]}
           />
+          {anulados > 0 && (
+            <label className="flex items-center gap-2 text-sm font-semibold text-slate-600">
+              <input
+                type="checkbox"
+                checked={conAnulados}
+                onChange={(e) => setConAnulados(e.target.checked)}
+                className="size-5 accent-navy-700"
+              />
+              Ver también los anulados ({anulados})
+            </label>
+          )}
           {filtrando && (
             <p className="text-sm text-slate-500">
-              {filtrados.length} {plural(filtrados.length, 'recibo', 'recibos')} ·{' '}
+              {filtrados.length} {plural(filtrados.length, 'recibo', 'recibos')}
+              {anuladosFiltrados > 0 && ` (${anuladosFiltrados} ${plural(anuladosFiltrados, 'anulado', 'anulados')})`} · cobrado{' '}
               <span className="font-bold text-emerald-600">{mxn(totalFiltrado)}</span>
               {filtrados.length > visibles.length && ` · mostrando ${visibles.length}`}
             </p>
@@ -135,8 +204,8 @@ export function ReciboPage() {
 
         <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white">
           {visibles.length ? (
-            visibles.map(({ pedido: p, abono: a }) => {
-              const activo = recibo?.abono.folio === a.folio
+            visibles.map(({ pedido: p, abono: a, anulado }) => {
+              const activo = elegido?.folio === a.folio && (!!recibo || !!abonoAnulado)
               return (
                 <button
                   key={a.folio}
@@ -148,17 +217,24 @@ export function ReciboPage() {
                   className={`flex w-full items-center gap-3 px-4 py-3 text-left ${activo ? 'bg-navy-50' : 'hover:bg-slate-50'}`}
                 >
                   <div
-                    className={`grid size-10 shrink-0 place-items-center rounded-xl ${activo ? 'bg-navy-700 text-white' : 'bg-slate-100 text-slate-500'}`}
+                    className={`grid size-10 shrink-0 place-items-center rounded-xl ${
+                      activo ? 'bg-navy-700 text-white' : anulado ? 'bg-red-50 text-red-500' : 'bg-slate-100 text-slate-500'
+                    }`}
                   >
-                    <Receipt className="size-5" />
+                    {anulado ? <Ban className="size-5" /> : <Receipt className="size-5" />}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate font-bold text-slate-900">{p.alumno}</p>
+                    <p className="truncate font-bold text-slate-900">
+                      {p.alumno}
+                      {anulado && (
+                        <span className="ml-1.5 rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-bold text-red-700">Anulado</span>
+                      )}
+                    </p>
                     <p className="truncate text-xs text-slate-500">
                       {a.folio} · {fCorta(a.fecha)} · {escuelaDe(p.escuela).corto} · {a.metodo}
                     </p>
                   </div>
-                  <span className="font-extrabold text-emerald-600">{mxn(a.monto)}</span>
+                  <span className={`font-extrabold ${anulado ? 'text-slate-400 line-through' : 'text-emerald-600'}`}>{mxn(a.monto)}</span>
                   <ChevronRight className="size-5 text-slate-300" />
                 </button>
               )
@@ -169,9 +245,27 @@ export function ReciboPage() {
             </p>
           )}
         </div>
+        {filtrados.length > visibles.length && (
+          <button
+            type="button"
+            onClick={() => setMostrar(visibles.length + 50)}
+            className="mt-3 h-12 w-full rounded-2xl border-2 border-slate-200 bg-white font-bold text-navy-700 hover:bg-slate-50"
+          >
+            Ver más ({filtrados.length - visibles.length} más)
+          </button>
+        )}
       </section>
 
       <WhatsAppHoja recibo={recibo} abierta={enviar} onCerrar={() => setEnviar(false)} />
+    </div>
+  )
+}
+
+function Dato({ etiqueta, valor }: { etiqueta: string; valor: string }) {
+  return (
+    <div className="flex justify-between gap-3">
+      <dt className="text-slate-500">{etiqueta}</dt>
+      <dd className="text-right font-semibold text-slate-900">{valor}</dd>
     </div>
   )
 }

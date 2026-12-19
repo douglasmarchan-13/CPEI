@@ -2,7 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { InjectDataSource } from '@nestjs/typeorm'
 import { In, type DataSource, type EntityManager } from 'typeorm'
 import { precioDe, r2, type Talla } from '../../common/dominio'
-import type { Sesion } from '../../common/sesion'
+import { anotarAntes, type Sesion } from '../../common/sesion'
 import { Abono, Empresa, Entrega, EntregaItem, InventarioItem, Pedido, PedidoItem } from '../../database/entities'
 import { siguienteFolio } from '../../database/folios'
 import { bloquearCaja, inicioTurnoAbierto } from '../caja/caja.turno'
@@ -103,6 +103,7 @@ export class PedidosService {
       if ((dto.anticipo ?? 0) > 0) await bloquearCaja(m, s.empresaId)
       const ahora = new Date()
       const escuela = await this.catalogo.escuelaPorClave(m, s.empresaId, dto.escuela)
+      if (!escuela.activa) throw new BadRequestException(`La escuela ${escuela.corto} está dada de baja`)
       const lineas = await this.planearLineas(m, s.empresaId, escuela.id, dto.lineas, true)
       const total = r2(lineas.reduce((t, l) => t + l.cantidad * l.precioUnitario, 0))
       const anticipo = r2(dto.anticipo ?? 0)
@@ -167,6 +168,7 @@ export class PedidosService {
     await this.db.transaction(async (m) => {
       const p = await m.findOneBy(Pedido, { empresaId: s.empresaId, folio })
       if (!p) throw new NotFoundException(`No existe el pedido ${folio}`)
+      anotarAntes(s, { tel: p.tel })
       // El pedido pasa al cliente con ese WhatsApp (se crea si no existe)
       const cliente = await clienteDelPedido(m, s.empresaId, { nombre: p.tutor, parentesco: p.parentesco, tel }, false)
       await m.update(Pedido, { id: p.id }, { tel, clienteId: cliente.id })
@@ -435,7 +437,7 @@ export class PedidosService {
     for (const l of lineas) {
       const prenda = await this.catalogo.prendaPorClaveONombre(m, empresaId, l.prenda)
       const inv = await m.findOneBy(InventarioItem, { empresaId, escuelaId, prendaId: prenda.id })
-      if (!inv || !inv.activo) throw new BadRequestException(`${prenda.nombre} no está en el inventario de esa escuela`)
+      if (!inv || !inv.activo || !prenda.activa) throw new BadRequestException(`${prenda.nombre} no está a la venta en esa escuela`)
       const clave = `${inv.id}|${l.talla}`
       const existencia = await this.kardex.existencia(m, inv.id, l.talla, bloquear)
       const libre = Math.max(0, existencia - (await this.kardex.apartadas(m, inv.id, l.talla)) - (usado.get(clave) ?? 0))

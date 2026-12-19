@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { InjectDataSource } from '@nestjs/typeorm'
 import type { DataSource, EntityManager } from 'typeorm'
 import type { RolEmpresa } from '../../common/dominio'
-import type { Sesion } from '../../common/sesion'
+import { anotarAntes, type Sesion } from '../../common/sesion'
 import { Empresa, Usuario } from '../../database/entities'
 import { AuthService } from '../auth/auth.service'
 import { ahoraAlSegundo, generarPassword, hashPassword } from '../auth/passwords'
@@ -62,6 +62,7 @@ export class EmpresaService {
   async actualizar(s: Sesion, dto: ActualizarEmpresaDto) {
     const repo = this.db.getRepository(Empresa)
     const e = await repo.findOneByOrFail({ id: s.empresaId })
+    anotarAntes(s, { ...mapEmpresa(e) })
     Object.assign(e, limpiar(dto))
     return mapEmpresa(await repo.save(e))
   }
@@ -87,6 +88,7 @@ export class EmpresaService {
   async actualizarUsuario(s: Sesion, id: string, dto: ActualizarUsuarioDto) {
     const repo = this.db.getRepository(Usuario)
     const u = await this.deMiEmpresa(s, id)
+    anotarAntes(s, { ...mapUsuario(u) })
     if (u.id === s.usuarioId && (dto.activo === false || (dto.rol && dto.rol !== u.rol))) {
       throw new BadRequestException('No puedes desactivarte ni cambiarte el rol a ti mismo')
     }

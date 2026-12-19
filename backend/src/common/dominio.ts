@@ -9,6 +9,10 @@ export type Talla = (typeof TALLAS)[number]
 export const METODOS_PAGO = ['Efectivo', 'Transferencia', 'Tarjeta'] as const
 export type MetodoPago = (typeof METODOS_PAGO)[number]
 
+/** Cómo se le paga a un proveedor */
+export const METODOS_PAGO_PROVEEDOR = ['Transferencia', 'Efectivo', 'Cheque', 'Tarjeta'] as const
+export type MetodoPagoProveedor = (typeof METODOS_PAGO_PROVEEDOR)[number]
+
 /** 'Prendas' = mercancía terminada; solo la genera el módulo de Compras */
 export const TIPOS_COMPRA = ['Telas', 'Maquila', 'Bordado', 'Tejido', 'Avíos', 'Prendas'] as const
 export type TipoCompra = (typeof TIPOS_COMPRA)[number]
@@ -27,7 +31,7 @@ export type Rol = (typeof ROLES)[number]
 export const ROLES_EMPRESA = ['gerente', 'vendedor'] as const
 export type RolEmpresa = (typeof ROLES_EMPRESA)[number]
 
-/** Umbral para la etiqueta "Pocas piezas" */
+/** Mínimo por omisión para el aviso "por resurtir" (cada tienda lo cambia en Mi tienda) */
 export const POCAS_PIEZAS = 3
 /** Días que se consideran "vence pronto" en cuentas por pagar */
 export const DIAS_AVISO = 7

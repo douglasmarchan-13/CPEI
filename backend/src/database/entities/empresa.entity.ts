@@ -21,6 +21,10 @@ export class Empresa {
   @Column('text', { name: 'zona_horaria' })
   zonaHoraria: string
 
+  /** Avisar "por resurtir" con estas piezas libres o menos */
+  @Column('integer', { name: 'minimo_existencias' })
+  minimoExistencias: number
+
   @Column('boolean')
   activa: boolean
 

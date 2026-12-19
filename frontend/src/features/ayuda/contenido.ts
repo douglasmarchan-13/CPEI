@@ -167,7 +167,8 @@ export const AYUDAS: Record<string, AyudaModulo> = {
       {
         icono: History,
         titulo: 'Consulta "Movimientos"',
-        texto: 'Cuándo y por qué cambió cada talla: compras, entregas, ajustes y devoluciones.',
+        texto:
+          'Cuándo y por qué cambió cada talla: compras, entregas, ajustes y devoluciones. En la tarjeta ves los de una prenda; con "Movimientos de toda la escuela" ves todos juntos, por día, y puedes buscar un pedido o una compra.',
       },
     ],
     consejo: 'Aquí no hay botones de + / −: el inventario solo sube con Compras y solo baja con entregas de Pedidos (o con un ajuste).',

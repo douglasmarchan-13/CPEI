@@ -83,6 +83,21 @@ export interface ResumenTurno {
   }[]
   /** Pedidos cancelados en el turno */
   cancelaciones?: { folio: string; alumno: string; total: number; motivo: string; fecha: string; usuario: string | null }[]
+  /** Pagos a proveedores con el efectivo de la caja (los cortes viejos no lo traen) */
+  pagosProveedor?: { cantidad: number; total: number; lista: PagoProveedorCaja[] }
+  /** Pagos de turnos cerrados que se anularon en este: el efectivo regresa a la caja */
+  reintegros?: { cantidad: number; total: number; lista: (PagoProveedorCaja & { anuladoEn: string; motivo: string })[] }
+}
+
+export interface PagoProveedorCaja {
+  cuenta: string
+  proveedor: string
+  concepto: string
+  monto: number
+  /** Cuándo se registró */
+  fecha: string
+  referencia: string | null
+  usuario: string | null
 }
 
 /** GET /caja/actual */
@@ -156,12 +171,25 @@ export interface Declaracion {
 export const devueltoEnTurno = (r: Pick<ResumenTurno, 'devoluciones'>): PorMetodo =>
   r.devoluciones ?? { efectivo: 0, transferencia: 0, tarjeta: 0 }
 
+/** Efectivo de la caja que salió a proveedores en el turno, y lo que regresó por pagos anulados (0 en cortes viejos) */
+export const proveedoresEnTurno = (r: Pick<ResumenTurno, 'pagosProveedor' | 'reintegros'>) => ({
+  pagado: r.pagosProveedor?.total ?? 0,
+  reintegrado: r.reintegros?.total ?? 0,
+})
+
+/** Efectivo que debe haber antes de las salidas capturadas a mano */
+export const efectivoDelSistema = (r: Pick<ResumenTurno, 'cobros' | 'devoluciones' | 'pagosProveedor' | 'reintegros'>, fondo: number) => {
+  const prov = proveedoresEnTurno(r)
+  return r2(fondo + r.cobros.efectivo - devueltoEnTurno(r).efectivo - prov.pagado + prov.reintegrado)
+}
+
 /** Compara lo contado con lo que dice el sistema */
-export function cuadrarCaja(r: Pick<ResumenTurno, 'cobros' | 'devoluciones'>, d: Declaracion) {
+export function cuadrarCaja(r: Pick<ResumenTurno, 'cobros' | 'devoluciones' | 'pagosProveedor' | 'reintegros'>, d: Declaracion) {
   const totalSalidas = r2(d.salidas.reduce((s, x) => s + x.monto, 0))
   const dev = devueltoEnTurno(r)
+  const prov = proveedoresEnTurno(r)
   const esperado: PorMetodo = {
-    efectivo: r2(d.fondoInicial + r.cobros.efectivo - dev.efectivo - totalSalidas),
+    efectivo: r2(efectivoDelSistema(r, d.fondoInicial) - totalSalidas),
     transferencia: r2(r.cobros.transferencia - dev.transferencia),
     tarjeta: r2(r.cobros.tarjeta - dev.tarjeta),
   }
@@ -172,6 +200,8 @@ export function cuadrarCaja(r: Pick<ResumenTurno, 'cobros' | 'devoluciones'>, d:
   }
   return {
     totalSalidas,
+    pagosProveedor: prov.pagado,
+    reintegros: prov.reintegrado,
     esperado,
     diferencia,
     retiro: r2(Math.max(0, d.efectivo - d.fondoSiguiente)),

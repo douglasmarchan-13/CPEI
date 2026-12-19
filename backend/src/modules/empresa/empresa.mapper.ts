@@ -8,6 +8,7 @@ export const mapEmpresa = (e: Empresa) => ({
   telefono: e.telefono,
   rfc: e.rfc,
   zonaHoraria: e.zonaHoraria,
+  minimoExistencias: e.minimoExistencias,
 })
 
 export const mapUsuario = (u: Usuario) => ({

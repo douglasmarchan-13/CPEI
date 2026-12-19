@@ -72,10 +72,17 @@ export class CajaService {
   /** Ventas, cobros y movimientos de inventario de la empresa en [desde, hasta) */
   private async datosPeriodo(m: EntityManager, empresaId: string, desde: Date, hasta: Date): Promise<DatosPeriodo> {
     const p = [empresaId, desde, hasta]
-    const [cobros, ventas, movimientos, compras, entregas, anulaciones, cancelaciones]: Fila[][] = await Promise.all([
-      // Un abono anulado dentro del periodo no cuenta (se devolvió en el mismo turno)
-      m.query(
-        `select a.folio, a.fecha, a.monto, a.metodo, pe.folio as pedido, pe.alumno, es.corto as escuela, u.nombre as usuario
+    const proveedor = `
+      select pp.monto, pp.referencia, pp.creado_en, pp.anulado_en, pp.motivo_anulacion,
+             c.folio as cuenta, c.concepto, pv.nombre as proveedor, u.nombre as usuario
+        from pagos_proveedor pp
+        join cuentas_por_pagar c on c.id = pp.cuenta_id
+        join proveedores pv on pv.id = c.proveedor_id`
+    const [cobros, ventas, movimientos, compras, entregas, anulaciones, cancelaciones, pagosProveedor, reintegros]: Fila[][] =
+      await Promise.all([
+        // Un abono anulado dentro del periodo no cuenta (se devolvió en el mismo turno)
+        m.query(
+          `select a.folio, a.fecha, a.monto, a.metodo, pe.folio as pedido, pe.alumno, es.corto as escuela, u.nombre as usuario
            from abonos a
            join pedidos pe on pe.id = a.pedido_id
            join escuelas es on es.id = pe.escuela_id
@@ -83,10 +90,10 @@ export class CajaService {
           where a.empresa_id = $1 and a.fecha >= $2 and a.fecha < $3
             and (a.anulado_en is null or a.anulado_en >= $3)
           order by a.fecha, a.folio`,
-        p,
-      ),
-      m.query(
-        `select pe.folio, pe.alumno, pe.fecha, es.corto as escuela, u.nombre as usuario,
+          p,
+        ),
+        m.query(
+          `select pe.folio, pe.alumno, pe.fecha, es.corto as escuela, u.nombre as usuario,
                 coalesce(sum(i.cantidad * i.precio_unitario), 0) as total, coalesce(sum(i.cantidad), 0) as piezas
            from pedidos pe
            join escuelas es on es.id = pe.escuela_id
@@ -96,10 +103,10 @@ export class CajaService {
             and (pe.cancelado_en is null or pe.cancelado_en >= $3)
           group by pe.id, es.corto, u.nombre
           order by pe.fecha`,
-        p,
-      ),
-      m.query(
-        `select mv.fecha, mv.tipo, mv.cantidad, mv.existencia, mv.motivo, mv.referencia, mv.talla,
+          p,
+        ),
+        m.query(
+          `select mv.fecha, mv.tipo, mv.cantidad, mv.existencia, mv.motivo, mv.referencia, mv.talla,
                 pr.nombre as prenda, es.corto as escuela, u.nombre as usuario
            from movimientos_inventario mv
            join inventario_items ii on ii.id = mv.item_id
@@ -108,11 +115,11 @@ export class CajaService {
            left join usuarios u on u.id = mv.usuario_id
           where mv.empresa_id = $1 and mv.fecha >= $2 and mv.fecha < $3
           order by mv.fecha, mv.secuencia`,
-        p,
-      ),
-      // Por fecha de registro (la fecha de la compra la captura el usuario y puede ser de otro día)
-      m.query(
-        `select c.folio, c.factura, c.total, c.pago, pv.nombre as proveedor, u.nombre as usuario,
+          p,
+        ),
+        // Por fecha de registro (la fecha de la compra la captura el usuario y puede ser de otro día)
+        m.query(
+          `select c.folio, c.factura, c.total, c.pago, pv.nombre as proveedor, u.nombre as usuario,
                 (c.creado_en >= $2 and c.creado_en < $3) as registrada,
                 (c.cancelada is not null) as cancelada,
                 (select coalesce(sum(r.cantidad), 0) from compra_renglones r where r.compra_id = c.id) as piezas
@@ -122,40 +129,72 @@ export class CajaService {
           where c.empresa_id = $1
             and ((c.creado_en >= $2 and c.creado_en < $3) or (c.cancelada >= $2 and c.cancelada < $3))
           order by c.creado_en`,
-        p,
-      ),
-      m.query(
-        `select e.folio, e.fecha, pe.folio as pedido, pe.alumno, u.nombre as usuario,
+          p,
+        ),
+        m.query(
+          `select e.folio, e.fecha, pe.folio as pedido, pe.alumno, u.nombre as usuario,
                 (select coalesce(sum(ei.cantidad), 0) from entrega_items ei where ei.entrega_id = e.id) as piezas
            from entregas e
            join pedidos pe on pe.id = e.pedido_id
            left join usuarios u on u.id = e.usuario_id
           where e.empresa_id = $1 and e.fecha >= $2 and e.fecha < $3
           order by e.fecha`,
-        p,
-      ),
-      m.query(
-        `select a.folio, a.fecha, a.monto, a.metodo, a.anulado_en, a.motivo_anulacion, pe.folio as pedido, pe.alumno,
+          p,
+        ),
+        m.query(
+          `select a.folio, a.fecha, a.monto, a.metodo, a.anulado_en, a.motivo_anulacion, pe.folio as pedido, pe.alumno,
                 u.nombre as usuario, (a.fecha < $2) as devolucion
            from abonos a
            join pedidos pe on pe.id = a.pedido_id
            left join usuarios u on u.id = a.anulado_por
           where a.empresa_id = $1 and a.anulado_en >= $2 and a.anulado_en < $3
           order by a.anulado_en, a.folio`,
-        p,
-      ),
-      m.query(
-        `select pe.folio, pe.alumno, pe.cancelado_en, pe.motivo_cancelacion, u.nombre as usuario,
+          p,
+        ),
+        m.query(
+          `select pe.folio, pe.alumno, pe.cancelado_en, pe.motivo_cancelacion, u.nombre as usuario,
                 (select coalesce(sum(i.cantidad * i.precio_unitario), 0) from pedido_items i where i.pedido_id = pe.id) as total
            from pedidos pe
            left join usuarios u on u.id = pe.cancelado_por
           where pe.empresa_id = $1 and pe.cancelado_en >= $2 and pe.cancelado_en < $3
           order by pe.cancelado_en`,
-        p,
-      ),
-    ])
+          p,
+        ),
+        // Por cuándo se registró (la fecha del pago la captura el usuario). Anulado en el mismo turno: no salió.
+        m.query(
+          `${proveedor}
+           left join usuarios u on u.id = pp.usuario_id
+          where pp.empresa_id = $1 and pp.de_caja and pp.creado_en >= $2 and pp.creado_en < $3
+            and (pp.anulado_en is null or pp.anulado_en >= $3)
+          order by pp.creado_en`,
+          p,
+        ),
+        // Salió en un turno ya cerrado y se anuló en este: regresa a la caja
+        m.query(
+          `${proveedor}
+           left join usuarios u on u.id = pp.anulado_por
+          where pp.empresa_id = $1 and pp.de_caja and pp.creado_en < $2 and pp.anulado_en >= $2 and pp.anulado_en < $3
+          order by pp.anulado_en`,
+          p,
+        ),
+      ])
     const usuario = (r: Fila) => (r.usuario as string | null) ?? null
+    const pagoProveedor = (r: Fila) => ({
+      cuenta: r.cuenta as string,
+      proveedor: r.proveedor as string,
+      concepto: r.concepto as string,
+      monto: n(r.monto),
+      fecha: r.creado_en as Date,
+      referencia: (r.referencia as string | null) ?? null,
+      usuario: usuario(r),
+    })
     return {
+      pagosProveedor: pagosProveedor.map(pagoProveedor),
+      reintegros: reintegros.map((r) => ({
+        ...pagoProveedor(r),
+        anuladoEn: r.anulado_en as Date,
+        motivo: (r.motivo_anulacion as string | null) ?? '',
+      })),
       cobros: cobros.map((r) => ({
         folio: r.folio as string,
         pedido: r.pedido as string,

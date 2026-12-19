@@ -1,11 +1,12 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common'
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common'
 import { InjectDataSource } from '@nestjs/typeorm'
 import type { DataSource, EntityManager } from 'typeorm'
-import { DIAS_AVISO, r2, type TipoCompra } from '../../common/dominio'
-import { diasHasta, leerFecha } from '../../common/fechas'
-import type { Sesion } from '../../common/sesion'
-import { CuentaPorPagar, Proveedor } from '../../database/entities'
+import { DIAS_AVISO, r2, type MetodoPagoProveedor, type TipoCompra } from '../../common/dominio'
+import { diasHasta, leerFecha, mxn2 } from '../../common/fechas'
+import { anotarAntes, type Sesion } from '../../common/sesion'
+import { CuentaPorPagar, PagoProveedor, Proveedor } from '../../database/entities'
 import { siguienteFolio } from '../../database/folios'
+import { bloquearCaja, inicioTurnoAbierto } from '../caja/caja.turno'
 import type { Autor } from '../inventario/kardex.service'
 import type {
   ActualizarCuentaDto,
@@ -15,8 +16,9 @@ import type {
   FiltroCuentasDto,
   MarcarCuentaDto,
   NuevaCuentaDto,
+  NuevoPagoDto,
 } from './proveedores.dto'
-import { mapCuentaConEstado, mapProveedor } from './proveedores.mapper'
+import { abonadoCuenta, mapCuenta, mapCuentaConEstado, mapProveedor } from './proveedores.mapper'
 
 /** Datos para registrar una cuenta (desde la pantalla o desde una compra) */
 export interface NuevaCuenta {
@@ -48,11 +50,14 @@ export class ProveedoresService {
     const proveedores = await this.db.getRepository(Proveedor).find({ where: { empresaId: s.empresaId }, order: { nombre: 'ASC' } })
     const filas: { proveedor_id: string; pendiente: string; vencido: string; cuentas: number }[] = await this.db.query(
       `select proveedor_id,
-              coalesce(sum(monto) filter (where not pagado), 0) as pendiente,
-              coalesce(sum(monto) filter (where not pagado and vence < now()), 0) as vencido,
+              coalesce(sum(saldo) filter (where not pagado), 0) as pendiente,
+              coalesce(sum(saldo) filter (where not pagado and vence < now()), 0) as vencido,
               count(*)::int as cuentas
-         from cuentas_por_pagar
-        where empresa_id = $1
+         from (select c.proveedor_id, c.pagado, c.vence,
+                      greatest(c.monto - coalesce((select sum(p.monto) from pagos_proveedor p
+                                                    where p.cuenta_id = c.id and p.anulado_en is null), 0), 0) as saldo
+                 from cuentas_por_pagar c
+                where c.empresa_id = $1) x
         group by proveedor_id`,
       [s.empresaId],
     )
@@ -75,6 +80,7 @@ export class ProveedoresService {
     const repo = this.db.getRepository(Proveedor)
     const p = await repo.findOneBy({ empresaId: s.empresaId, id })
     if (!p) throw new NotFoundException('No existe ese proveedor')
+    anotarAntes(s, { ...mapProveedor(p) })
     if (dto.nombre !== undefined) {
       const nombre = dto.nombre.trim()
       if (nombre !== p.nombre && (await repo.existsBy({ empresaId: s.empresaId, nombre }))) {
@@ -124,7 +130,7 @@ export class ProveedoresService {
         ...(f.tipo ? { tipo: f.tipo } : {}),
         ...(f.proveedor ? { proveedor: { nombre: f.proveedor } } : {}),
       },
-      relations: { proveedor: true },
+      relations: { proveedor: true, pagos: true },
       order: { vence: 'ASC', folio: 'ASC' },
     })
     return lista
@@ -155,29 +161,172 @@ export class ProveedoresService {
     return this.cuenta(s, folio)
   }
 
+  /**
+   * Corrige una cuenta. El monto no puede quedar abajo de lo ya pagado y, si ya
+   * tiene pagos, solo el gerente lo cambia. Las cuentas de una compra de mercancía
+   * no cambian de monto, proveedor ni tipo (se cancela la compra y se captura otra).
+   */
   async actualizarCuenta(s: Sesion, folio: string, dto: ActualizarCuentaDto) {
-    const repo = this.db.getRepository(CuentaPorPagar)
-    const c = await this.cargarCuenta(this.db.manager, s.empresaId, folio)
-    if (dto.monto !== undefined && c.tipo === 'Prendas') {
-      throw new BadRequestException('El monto de una compra de mercancía se cambia cancelando y volviendo a capturar la compra')
-    }
-    if (dto.concepto !== undefined) c.concepto = dto.concepto.trim()
-    if (dto.factura !== undefined) c.factura = dto.factura.trim() || 'S/N'
-    if (dto.monto !== undefined) c.monto = r2(dto.monto)
-    if (dto.vence !== undefined) c.vence = leerFecha(dto.vence, s.zona)
-    if (dto.notas !== undefined) c.notas = dto.notas.trim() || null
-    await repo.save(c)
+    await this.db.transaction(async (m) => {
+      const c = await this.cargarCuenta(m, s.empresaId, folio, true)
+      anotarAntes(s, JSON.parse(JSON.stringify(mapCuenta(c))))
+      const deCompra = c.tipo === 'Prendas'
+      if (deCompra && (dto.monto !== undefined || dto.proveedor !== undefined || dto.tipo !== undefined)) {
+        throw new BadRequestException(
+          'El monto, el proveedor y el tipo de una compra de mercancía se corrigen cancelando la compra y volviéndola a capturar',
+        )
+      }
+      const abonado = abonadoCuenta(c)
+      if (dto.monto !== undefined && r2(dto.monto) !== c.monto) {
+        if (abonado > 0 && s.rol !== 'gerente') {
+          throw new ForbiddenException('Esta cuenta ya tiene pagos: solo el gerente puede cambiar el monto')
+        }
+        if (r2(dto.monto) < abonado) {
+          throw new BadRequestException(
+            `Ya se pagaron ${mxn2(abonado)}: el monto no puede ser menor. Si un pago estuvo mal, anúlalo primero.`,
+          )
+        }
+        c.monto = r2(dto.monto)
+      }
+      if (dto.proveedor !== undefined && dto.proveedor.trim() !== c.proveedor.nombre) {
+        const p = await m.findOneBy(Proveedor, { empresaId: s.empresaId, nombre: dto.proveedor.trim() })
+        if (!p) throw new BadRequestException(`No existe el proveedor "${dto.proveedor.trim()}". Dalo de alta en el directorio.`)
+        c.proveedorId = p.id
+        c.proveedor = p
+      }
+      if (dto.tipo !== undefined) c.tipo = dto.tipo
+      if (dto.concepto !== undefined) c.concepto = dto.concepto.trim()
+      if (dto.factura !== undefined) c.factura = dto.factura.trim() || 'S/N'
+      if (dto.compra !== undefined) c.fechaCompra = leerFecha(dto.compra, s.zona)
+      if (dto.vence !== undefined) c.vence = leerFecha(dto.vence, s.zona)
+      if (c.vence < c.fechaCompra) throw new BadRequestException('La fecha límite no puede ser antes de la fecha de compra')
+      if (dto.notas !== undefined) c.notas = dto.notas.trim() || null
+      this.recalcular(c)
+      await m.save(CuentaPorPagar, { ...c, pagos: undefined })
+    })
     return this.cuenta(s, folio)
   }
 
-  /** Marca la cuenta como pagada o la regresa a pendiente */
-  async marcar(s: Sesion, folio: string, dto: MarcarCuentaDto) {
+  /* ---------- Pagos ---------- */
+
+  /**
+   * Registra un pago (total o parcial). Sin monto, paga lo que falta.
+   * Con deCaja, el efectivo sale de la caja: cuenta en el turno abierto, así que
+   * solo se permite con fecha de hoy.
+   */
+  async registrarPago(s: Sesion, folio: string, dto: NuevoPagoDto) {
+    const fecha = dto.fecha ? leerFecha(dto.fecha, s.zona) : new Date()
+    const dias = diasHasta(fecha, new Date(), s.zona)
+    if (dias > 0) throw new BadRequestException('La fecha del pago no puede ser futura')
+    if (dto.deCaja && dto.metodo !== 'Efectivo') throw new BadRequestException('Solo un pago en efectivo puede salir de la caja')
+    if (dto.deCaja && dias !== 0) {
+      throw new BadRequestException('Un pago con el dinero de la caja se registra el mismo día: la caja de otro día ya se contó')
+    }
     await this.db.transaction(async (m) => {
-      const c = await this.cargarCuenta(m, s.empresaId, folio)
-      this.aplicarPago(c, dto.pagado, dto.fechaPago ? leerFecha(dto.fechaPago, s.zona) : new Date())
-      await m.save(c)
+      // Que el pago no quede a medias entre dos cortes
+      if (dto.deCaja) await bloquearCaja(m, s.empresaId)
+      const c = await this.cargarCuenta(m, s.empresaId, folio, true)
+      await this.agregarPago(m, s, c, { monto: dto.monto, metodo: dto.metodo, fecha, referencia: dto.referencia, deCaja: dto.deCaja })
     })
     return this.cuenta(s, folio)
+  }
+
+  /**
+   * Agrega un pago a la cuenta (ya bloqueada) y actualiza si quedó pagada.
+   * Lo usa también Compras para las compras de contado.
+   */
+  async agregarPago(
+    m: EntityManager,
+    autor: Autor,
+    c: CuentaPorPagar,
+    p: { monto?: number; metodo: MetodoPagoProveedor; fecha: Date; referencia?: string | null; deCaja?: boolean },
+  ) {
+    const saldo = r2(c.monto - abonadoCuenta(c))
+    if (saldo <= 0) throw new BadRequestException(`La cuenta ${c.folio} ya está pagada`)
+    const monto = r2(p.monto ?? saldo)
+    if (monto > saldo) throw new BadRequestException(`Solo faltan ${mxn2(saldo)} por pagar en esta cuenta`)
+    const pago = await m.save(
+      m.create(PagoProveedor, {
+        empresaId: autor.empresaId,
+        cuentaId: c.id,
+        monto,
+        fecha: p.fecha,
+        metodo: p.metodo,
+        referencia: p.referencia?.trim() || null,
+        deCaja: !!p.deCaja,
+        usuarioId: autor.usuarioId,
+        anuladoEn: null,
+        anuladoPor: null,
+        motivoAnulacion: null,
+      }),
+    )
+    c.pagos = [...(c.pagos ?? []), pago]
+    this.recalcular(c)
+    await m.update(CuentaPorPagar, c.id, { pagado: c.pagado, fechaPago: c.fechaPago })
+    return pago
+  }
+
+  /**
+   * Anula un pago equivocado (no se borra). El gerente, cualquiera; el vendedor,
+   * solo los que registró él mismo hoy y, si salieron de la caja, en el turno abierto.
+   * Si el pago salió de la caja en un turno ya cerrado, el dinero regresa a la caja
+   * del turno actual (reintegro).
+   */
+  async anularPago(s: Sesion, folio: string, pagoId: string, motivo: string) {
+    await this.db.transaction(async (m) => {
+      await bloquearCaja(m, s.empresaId)
+      const c = await this.cargarCuenta(m, s.empresaId, folio, true)
+      const p = c.pagos?.find((x) => x.id === pagoId)
+      if (!p) throw new NotFoundException('Ese pago no es de esta cuenta')
+      if (p.anuladoEn) throw new BadRequestException('Ese pago ya estaba anulado')
+      await this.puedeAnular(m, s, p)
+      await this.anular(m, s, c, [p], motivo)
+    })
+    return this.cuenta(s, folio)
+  }
+
+  private async puedeAnular(m: EntityManager, s: Sesion, p: PagoProveedor) {
+    if (s.rol === 'gerente') return
+    if (p.usuarioId !== s.usuarioId || diasHasta(p.creadoEn, new Date(), s.zona) !== 0) {
+      throw new ForbiddenException('Solo puedes anular los pagos que registraste hoy. Pídele al gerente que lo anule.')
+    }
+    if (p.deCaja && p.creadoEn < (await inicioTurnoAbierto(m, s.empresaId, s.zona))) {
+      throw new ForbiddenException('Ese pago salió de la caja en un turno que ya se cerró. Pídele al gerente que lo anule.')
+    }
+  }
+
+  private async anular(m: EntityManager, s: Sesion, c: CuentaPorPagar, pagos: PagoProveedor[], motivo: string) {
+    const ahora = new Date()
+    for (const p of pagos) {
+      Object.assign(p, { anuladoEn: ahora, anuladoPor: s.usuarioId, motivoAnulacion: motivo.trim() })
+      await m.update(PagoProveedor, p.id, { anuladoEn: ahora, anuladoPor: s.usuarioId, motivoAnulacion: motivo.trim() })
+    }
+    this.recalcular(c)
+    await m.update(CuentaPorPagar, c.id, { pagado: c.pagado, fechaPago: c.fechaPago })
+  }
+
+  /**
+   * Forma anterior: pagado = true paga lo que falta (por transferencia);
+   * pagado = false anula todos sus pagos vigentes.
+   */
+  async marcar(s: Sesion, folio: string, dto: MarcarCuentaDto) {
+    if (dto.pagado) return this.registrarPago(s, folio, { metodo: 'Transferencia', fecha: dto.fechaPago })
+    await this.db.transaction(async (m) => {
+      await bloquearCaja(m, s.empresaId)
+      const c = await this.cargarCuenta(m, s.empresaId, folio, true)
+      const vigentes = (c.pagos ?? []).filter((p) => !p.anuladoEn)
+      if (!vigentes.length) throw new BadRequestException(`La cuenta ${c.folio} no tiene pagos`)
+      for (const p of vigentes) await this.puedeAnular(m, s, p)
+      await this.anular(m, s, c, vigentes, 'Se regresó a pendiente')
+    })
+    return this.cuenta(s, folio)
+  }
+
+  /** pagado y fecha de pago según los pagos vigentes */
+  private recalcular(c: CuentaPorPagar) {
+    const vigentes = (c.pagos ?? []).filter((p) => !p.anuladoEn)
+    c.pagado = vigentes.length > 0 && abonadoCuenta(c) >= c.monto
+    c.fechaPago = c.pagado ? new Date(Math.max(...vigentes.map((p) => p.fecha.getTime()))) : null
   }
 
   /** Crea una cuenta por pagar dentro de la transacción en curso (lo usa también Compras) */
@@ -204,13 +353,10 @@ export class ProveedoresService {
     )
   }
 
-  aplicarPago(c: CuentaPorPagar, pagado: boolean, fecha: Date) {
-    c.pagado = pagado
-    c.fechaPago = pagado ? fecha : null
-  }
-
-  private async cargarCuenta(m: EntityManager, empresaId: string, folio: string) {
-    const c = await m.findOne(CuentaPorPagar, { where: { empresaId, folio }, relations: { proveedor: true } })
+  /** Con bloquear = true, nadie más registra pagos a esta cuenta hasta terminar la transacción */
+  private async cargarCuenta(m: EntityManager, empresaId: string, folio: string, bloquear = false) {
+    if (bloquear) await m.query('select 1 from cuentas_por_pagar where empresa_id = $1 and folio = $2 for update', [empresaId, folio])
+    const c = await m.findOne(CuentaPorPagar, { where: { empresaId, folio }, relations: { proveedor: true, pagos: true } })
     if (!c) throw new NotFoundException(`No existe la cuenta ${folio}`)
     return c
   }

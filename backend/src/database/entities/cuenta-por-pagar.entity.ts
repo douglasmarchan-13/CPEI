@@ -1,6 +1,7 @@
-import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm'
+import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, OneToMany, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm'
 import type { TipoCompra } from '../../common/dominio'
 import { numerico } from '../../common/transformadores'
+import { PagoProveedor } from './pago-proveedor.entity'
 import { Proveedor } from './proveedor.entity'
 
 @Entity('cuentas_por_pagar')
@@ -40,6 +41,7 @@ export class CuentaPorPagar {
   @Column('timestamptz')
   vence: Date
 
+  /** Los pagos vigentes cubren el monto (lo mantiene el servicio) */
   @Column('boolean')
   pagado: boolean
 
@@ -48,6 +50,9 @@ export class CuentaPorPagar {
 
   @Column('text', { nullable: true })
   notas: string | null
+
+  @OneToMany(() => PagoProveedor, (p) => p.cuenta)
+  pagos?: PagoProveedor[]
 
   @Column('uuid', { name: 'usuario_id', nullable: true })
   usuarioId: string | null

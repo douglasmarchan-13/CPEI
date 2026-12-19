@@ -104,8 +104,7 @@ export class ComprasService {
         notas: dto.notas,
       })
       if (dto.pago === 'contado') {
-        this.proveedores.aplicarPago(cuenta, true, ahora)
-        await m.save(cuenta)
+        await this.proveedores.agregarPago(m, s, cuenta, { metodo: 'Efectivo', fecha: ahora, referencia: `Compra de contado ${folio}` })
       }
 
       const compra = await m.save(

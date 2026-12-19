@@ -100,6 +100,23 @@ export interface Proveedor extends ContactoProveedor {
   activo: boolean
 }
 
+/** Cómo se le paga a un proveedor */
+export type MetodoPagoProveedor = 'Transferencia' | 'Efectivo' | 'Cheque' | 'Tarjeta'
+
+/** Pago (total o parcial) a una cuenta por pagar */
+export interface PagoProveedor {
+  id: string
+  monto: number
+  fecha: string
+  metodo: MetodoPagoProveedor
+  /** Número de operación, folio del cheque… */
+  referencia?: string
+  /** Se pagó con el efectivo de la caja: el corte del turno lo resta */
+  deCaja?: boolean
+  /** Anulado por error (ya no cuenta) */
+  anulado?: Anulacion | null
+}
+
 export interface CuentaPorPagar {
   id: string
   proveedor: string
@@ -109,8 +126,14 @@ export interface CuentaPorPagar {
   monto: number
   compra: string
   vence: string
+  /** Los pagos vigentes cubren el monto */
   pagado: boolean
   fechaPago?: string
+  /** Lo pagado con los pagos vigentes */
+  abonado?: number
+  /** Lo que falta por pagar */
+  saldo?: number
+  pagos?: PagoProveedor[]
   notas?: string
   /** Datos de contacto de proveedores nuevos (no están en el catálogo) */
   info?: ContactoProveedor
@@ -122,8 +145,12 @@ export interface ItemInventario {
   prenda: string
   /** Precio de la talla más chica; las demás se calculan con precioDe() */
   precio: number
+  /** false = dado de baja: ya no se ofrece al capturar pedidos ni compras */
+  activo?: boolean
   /** Último costo de compra por pieza (se actualiza con cada compra) */
   costo?: number
+  /** Mínimo de piezas libres por talla para avisar "por resurtir" (null o sin valor = el de la tienda) */
+  minimo?: number | null
   stock: Record<Talla, number>
 }
 

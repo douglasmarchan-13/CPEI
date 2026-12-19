@@ -5,7 +5,15 @@ export async function probarProveedores() {
   console.log('\nProveedores')
   const G = await entrar('gerente@cpei.test')
   const V = await entrar('vendedor@cpei.test')
-  const cuenta = (proveedor, extra) => ({ proveedor, tipo: 'Telas', concepto: 'Tela azul', monto: 100, compra: '2026-12-17', vence: '2026-12-30', ...extra })
+  const cuenta = (proveedor, extra) => ({
+    proveedor,
+    tipo: 'Telas',
+    concepto: 'Tela azul',
+    monto: 100,
+    compra: '2026-12-17',
+    vence: '2026-12-30',
+    ...extra,
+  })
 
   let r = await pedir(V, 'POST', '/proveedores', { nombre: 'Proveedor del Vendedor' })
   revisar(r.s === 403, `el vendedor no da de alta proveedores (${r.s})`)

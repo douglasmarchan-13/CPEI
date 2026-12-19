@@ -1,6 +1,6 @@
-import { DIAS_AVISO } from '../../common/dominio'
+import { DIAS_AVISO, r2 } from '../../common/dominio'
 import { diasHasta, fCorta } from '../../common/fechas'
-import type { CuentaPorPagar, Proveedor } from '../../database/entities'
+import type { CuentaPorPagar, PagoProveedor, Proveedor } from '../../database/entities'
 
 /** Igual que ContactoProveedor del frontend (solo los campos que tienen valor) */
 export interface ContactoProveedor {
@@ -54,9 +54,24 @@ export function estadoCuenta(c: Pick<CuentaPorPagar, 'pagado' | 'vence' | 'fecha
   return { dias, tono, etiqueta }
 }
 
+/** Lo pagado con los pagos vigentes (los anulados no cuentan) */
+export const abonadoCuenta = (c: Pick<CuentaPorPagar, 'pagos'>) =>
+  r2((c.pagos ?? []).filter((p) => !p.anuladoEn).reduce((s, p) => s + p.monto, 0))
+
+export const mapPagoProveedor = (p: PagoProveedor) => ({
+  id: p.id,
+  monto: p.monto,
+  fecha: p.fecha,
+  metodo: p.metodo,
+  ...(p.referencia ? { referencia: p.referencia } : {}),
+  deCaja: p.deCaja,
+  anulado: p.anuladoEn ? { fecha: p.anuladoEn, motivo: p.motivoAnulacion ?? '' } : null,
+})
+
 /** Igual que CuentaPorPagar del frontend (id = folio, proveedor = nombre, info = contacto) */
 export function mapCuenta(c: CuentaPorPagar) {
   const info = contactoDe(c.proveedor)
+  const abonado = abonadoCuenta(c)
   return {
     id: c.folio,
     proveedor: c.proveedor.nombre,
@@ -67,6 +82,9 @@ export function mapCuenta(c: CuentaPorPagar) {
     compra: c.fechaCompra,
     vence: c.vence,
     pagado: c.pagado,
+    abonado,
+    saldo: c.pagado ? 0 : Math.max(0, r2(c.monto - abonado)),
+    pagos: [...(c.pagos ?? [])].sort((a, b) => a.fecha.getTime() - b.fecha.getTime()).map(mapPagoProveedor),
     ...(c.fechaPago ? { fechaPago: c.fechaPago } : {}),
     ...(c.notas ? { notas: c.notas } : {}),
     ...(Object.keys(info).length ? { info } : {}),

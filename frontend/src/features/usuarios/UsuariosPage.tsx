@@ -86,7 +86,7 @@ export function UsuariosPage() {
       <div className="flex flex-wrap items-center gap-3">
         <p className="flex-1 text-sm text-slate-500">
           {usuarios ? `${activos} ${activos === 1 ? 'usuario activo' : 'usuarios activos'}` : 'Cargando…'} · Todos ven los pedidos y
-          clientes de la tienda; solo los gerentes ven el dashboard, los usuarios y el catálogo.
+          clientes de la tienda; solo los gerentes ven el dashboard y los usuarios, y cambian el catálogo y los datos de la tienda.
         </p>
         <button
           type="button"

@@ -1,4 +1,4 @@
-import { Banknote, Boxes, CreditCard, PackageCheck, ShoppingCart, Smartphone, Undo2, Users, type LucideIcon } from 'lucide-react'
+import { Banknote, Boxes, CreditCard, HandCoins, PackageCheck, ShoppingCart, Smartphone, Undo2, Users, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { NOMBRE_CATEGORIA, type CategoriaMovimiento, type ResumenTurno } from '../../domain/caja'
 import type { MetodoPago } from '../../domain/tipos'
@@ -112,6 +112,45 @@ export function DetalleTurno({ resumen: r }: { resumen: ResumenTurno }) {
           })}
         </ul>
       </Seccion>
+
+      {!!(r.pagosProveedor?.cantidad || r.reintegros?.cantidad) && (
+        <Seccion
+          icono={HandCoins}
+          titulo={`Pagos a proveedores con efectivo de la caja · ${mxn2((r.pagosProveedor?.total ?? 0) - (r.reintegros?.total ?? 0))}`}
+          cuenta={(r.pagosProveedor?.cantidad ?? 0) + (r.reintegros?.cantidad ?? 0)}
+        >
+          <ul className="divide-y divide-slate-100 text-sm">
+            {r.pagosProveedor?.lista.map((p, i) => (
+              <li key={`p${i}`} className="flex items-center gap-3 py-2">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold text-slate-800">{p.proveedor}</span>
+                  <span className="block text-xs text-slate-500">
+                    {p.cuenta} · {p.concepto}
+                    {p.referencia ? ` · ${p.referencia}` : ''} · {fHora(p.fecha)}
+                    {quien(p.usuario)}
+                  </span>
+                </span>
+                <span className="font-bold text-red-700">−{mxn2(p.monto)}</span>
+              </li>
+            ))}
+            {r.reintegros?.lista.map((p, i) => (
+              <li key={`r${i}`} className="flex items-center gap-3 py-2">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold text-slate-800">Pago anulado · {p.proveedor}</span>
+                  <span className="block text-xs text-slate-500">
+                    {p.cuenta} · {p.motivo} · {fHora(p.anuladoEn)}
+                    {quien(p.usuario)}
+                  </span>
+                </span>
+                <span className="text-right">
+                  <span className="block font-bold text-emerald-700">+{mxn2(p.monto)}</span>
+                  <span className="block text-xs text-slate-500">de un corte anterior</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Seccion>
+      )}
 
       {!!(r.anulaciones?.length || r.cancelaciones?.length) && (
         <Seccion

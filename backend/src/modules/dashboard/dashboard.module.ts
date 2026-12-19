@@ -1,4 +1,4 @@
-import { BadRequestException, Controller, Get, Injectable, Module, Query } from '@nestjs/common'
+import { BadRequestException, Controller, Get, Injectable, Module, NotFoundException, Query } from '@nestjs/common'
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger'
 import { InjectDataSource } from '@nestjs/typeorm'
 import { IsOptional, IsString, IsUUID, Matches, MaxLength } from 'class-validator'
@@ -54,6 +54,13 @@ export class DashboardService {
     if ((Date.parse(hasta) - Date.parse(desde)) / 86_400_000 > 366) throw new BadRequestException('El periodo no puede pasar de un año')
     const vendedor = f.vendedor_id ?? null
     const escuela = f.escuela || null
+    if (vendedor) {
+      const [existe] = await this.db.query(`select 1 from usuarios where id = $1 and empresa_id = $2 and rol in ('gerente', 'vendedor')`, [
+        vendedor,
+        s.empresaId,
+      ])
+      if (!existe) throw new NotFoundException('Ese vendedor no es de tu empresa')
+    }
 
     // $1 empresa · $2 zona · $3 desde · $4 hasta · $5 vendedor (o null = todos) · $6 clave de escuela (o null = todas)
     const p = [s.empresaId, s.zona, desde, hasta, vendedor, escuela]

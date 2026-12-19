@@ -9,7 +9,25 @@ export const TIENDA = {
   nombre: 'Uniformes escolares',
   direccion: 'Av. Hidalgo 214, Col. Centro',
   telefono: '442 215 3080',
-  rfc: 'RFC: MAVD850312AB4',
+  rfc: 'MAVD850312AB4',
+}
+
+type DatosTienda = typeof TIENDA
+
+/** "RFC: MAVD850312AB4" para el ticket (vacío si no hay). Acepta el RFC guardado con o sin "RFC:". */
+export const rfcTienda = (rfc = TIENDA.rfc) => {
+  const r = rfc.replace(/^\s*RFC\s*:?\s*/i, '').trim()
+  return r ? `RFC: ${r}` : ''
+}
+
+/** "Tel. 442 215 3080 · RFC: …" con lo que haya */
+export const contactoTienda = (t: DatosTienda = TIENDA) =>
+  [t.telefono.trim() && `Tel. ${t.telefono.trim()}`, rfcTienda(t.rfc)].filter(Boolean).join(' · ')
+
+/** Última línea del mensaje de WhatsApp: "📍 Dirección · Tel. …" (vacía si no hay datos) */
+export const pieWhatsApp = (t: DatosTienda = TIENDA) => {
+  const partes = [t.direccion.trim(), t.telefono.trim() && `Tel. ${t.telefono.trim()}`].filter(Boolean)
+  return partes.length ? `📍 ${partes.join(' · ')}` : ''
 }
 
 export const TALLAS: readonly Talla[] = [4, 6, 8, 10, 12, 14]
@@ -77,14 +95,20 @@ export function precioDe(item: Pick<ItemInventario, 'precio' | 'prenda'>, talla:
   return item.precio + paso * Math.max(0, TALLAS.indexOf(talla))
 }
 
-/** Umbral para la etiqueta "Pocas piezas" */
+/** Mínimo por omisión para el aviso "por resurtir" (cada tienda lo cambia en Mi tienda) */
 export const POCAS_PIEZAS = 3
+
+/** Aviso de poco inventario: con cuántas piezas libres (existencia menos lo apartado) se avisa */
+export const AVISO_INVENTARIO = { minimo: POCAS_PIEZAS }
+
+/** Mínimo de un artículo: el suyo o, si no tiene, el de la tienda */
+export const minimoDe = (it: Pick<ItemInventario, 'minimo'>) => it.minimo ?? AVISO_INVENTARIO.minimo
 
 /* ---------- Catálogo de la empresa (viene de GET /api/datos) ---------- */
 
 export interface CatalogoEmpresa {
-  tienda: { nombre: string; direccion: string; telefono: string; rfc: string }
-  escuelas: (Escuela & { activa?: boolean; pedidosConSaldo?: number })[]
+  tienda: { nombre: string; direccion: string; telefono: string; rfc: string; minimoExistencias?: number }
+  escuelas: (Escuela & { activa?: boolean; pedidosConSaldo?: number; porResurtir?: number })[]
   prendas: { id: string; nombre: string; aumentoPorTalla: number; activa?: boolean }[]
   /** Catálogo de proveedores con contacto y datos de pago */
   proveedores?: import('./tipos').Proveedor[]
@@ -93,8 +117,21 @@ export interface CatalogoEmpresa {
 /** Pedidos con saldo de cada escuela (se muestran en el selector de escuela) */
 export const PEDIDOS_CON_SALDO: Record<EscuelaId, number> = {}
 
+/** Tallas por resurtir de cada escuela (también se muestran en el selector) */
+export const POR_RESURTIR: Record<EscuelaId, number> = {}
+
 /** Prendas activas de la empresa (para dar de alta artículos) */
 export const PRENDAS_EMPRESA: CatalogoEmpresa['prendas'] = []
+
+/** Catálogo completo, también lo dado de baja (para la pantalla Catálogo) */
+export const ESCUELAS_CATALOGO: CatalogoEmpresa['escuelas'] = ESCUELAS.map((e) => ({ ...e }))
+export const PRENDAS_CATALOGO: CatalogoEmpresa['prendas'] = []
+
+/** Nombres de las prendas dadas de baja */
+const PRENDAS_DE_BAJA = new Set<string>()
+
+/** El artículo se ofrece al capturar: no está dado de baja ni su prenda tampoco */
+export const seOfrece = (it: Pick<ItemInventario, 'activo' | 'prenda'>) => it.activo !== false && !PRENDAS_DE_BAJA.has(it.prenda)
 
 /** Proveedores de la empresa (activos e inactivos) */
 export const PROVEEDORES_EMPRESA: NonNullable<CatalogoEmpresa['proveedores']> = []
@@ -112,8 +149,15 @@ export function aplicarCatalogo(c: CatalogoEmpresa) {
   ESCUELAS.splice(0, ESCUELAS.length, ...c.escuelas.filter((e) => e.activa !== false).map(soloEscuela))
   for (const k of Object.keys(PEDIDOS_CON_SALDO)) delete PEDIDOS_CON_SALDO[k]
   for (const e of c.escuelas) PEDIDOS_CON_SALDO[e.id] = e.pedidosConSaldo ?? 0
+  for (const k of Object.keys(POR_RESURTIR)) delete POR_RESURTIR[k]
+  for (const e of c.escuelas) POR_RESURTIR[e.id] = e.porResurtir ?? 0
+  AVISO_INVENTARIO.minimo = c.tienda.minimoExistencias ?? POCAS_PIEZAS
   for (const k of Object.keys(AUMENTO_POR_TALLA)) delete AUMENTO_POR_TALLA[k]
   for (const p of c.prendas) AUMENTO_POR_TALLA[p.nombre] = p.aumentoPorTalla
   PRENDAS_EMPRESA.splice(0, PRENDAS_EMPRESA.length, ...c.prendas.filter((p) => p.activa !== false))
+  ESCUELAS_CATALOGO.splice(0, ESCUELAS_CATALOGO.length, ...c.escuelas)
+  PRENDAS_CATALOGO.splice(0, PRENDAS_CATALOGO.length, ...c.prendas)
+  PRENDAS_DE_BAJA.clear()
+  for (const p of c.prendas) if (p.activa === false) PRENDAS_DE_BAJA.add(p.nombre)
   PROVEEDORES_EMPRESA.splice(0, PROVEEDORES_EMPRESA.length, ...(c.proveedores ?? []))
 }

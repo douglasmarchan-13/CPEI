@@ -1,5 +1,5 @@
 import { mxn2, fFecha, fHora } from '../utils/formato'
-import { TIENDA, escuelaDe } from './catalogo'
+import { TIENDA, escuelaDe, pieWhatsApp } from './catalogo'
 import { totalPedido, textoEntregadas, textoListas, textoTaller, type DatosRecibo } from './pedidos'
 
 /** Ticket del abono con el formato de WhatsApp (*negritas*) */
@@ -32,7 +32,8 @@ export function mensajeRecibo(r: DatosRecibo): string {
   if (listas.length) L.push(`📦 *Apartado, puede pasar por él:* ${listas.join(', ')}`)
   if (taller.length) L.push(`🧵 *En taller (le avisamos cuando llegue):* ${taller.join(', ')}`)
   L.push('', saldoRestante <= 0 ? '¡Su pedido quedó liquidado! Gracias por su preferencia. 🙌' : '¡Gracias por su abono! 🙌')
-  L.push(`📍 ${TIENDA.direccion} · Tel. ${TIENDA.telefono}`)
+  const pie = pieWhatsApp()
+  if (pie) L.push(pie)
   return L.join('\n')
 }
 

@@ -44,7 +44,7 @@ delete from empresas where id = pg_temp.e();
 -- Empresa y usuarios
 -- ---------------------------------------------------------------------
 insert into empresas (id, nombre, direccion, telefono, rfc)
-values (pg_temp.e(), 'Uniformes escolares', 'Av. Hidalgo 214, Col. Centro', '442 215 3080', 'RFC: MAVD850312AB4');
+values (pg_temp.e(), 'Uniformes escolares', 'Av. Hidalgo 214, Col. Centro', '442 215 3080', 'MAVD850312AB4');
 
 insert into usuarios (empresa_id, nombre, email, password_hash, rol) values
   (pg_temp.e(), 'Gerente', 'gerente@cpei.test', extensions.crypt('Cpei2026!', extensions.gen_salt('bf', 10)), 'gerente'),
@@ -197,6 +197,20 @@ select co.id, sr.orden, ii.id, sr.talla, sr.cantidad, sr.costo
 from semilla_compra_renglones sr
 join compras co on co.empresa_id = pg_temp.e() and co.folio = sr.compra
 join inventario_items ii on ii.empresa_id = pg_temp.e() and ii.clave = sr.item;
+
+-- ---------------------------------------------------------------------
+-- Pagos a proveedores: las cuentas pagadas, por el total; CP-0001, un pago parcial
+-- ---------------------------------------------------------------------
+insert into pagos_proveedor (empresa_id, cuenta_id, monto, fecha, metodo, referencia)
+select c.empresa_id, c.id, c.monto, c.fecha_pago,
+       case when c.tipo = 'Prendas' then 'Efectivo' else 'Transferencia' end, null
+from cuentas_por_pagar c
+where c.empresa_id = pg_temp.e() and c.pagado;
+
+insert into pagos_proveedor (empresa_id, cuenta_id, monto, fecha, metodo, referencia)
+select c.empresa_id, c.id, 10000, pg_temp.f(-12, '12:30'), 'Transferencia', 'SPEI 0048213'
+from cuentas_por_pagar c
+where c.empresa_id = pg_temp.e() and c.folio = 'CP-0001';
 
 -- Último costo de compra por pieza
 update inventario_items ii

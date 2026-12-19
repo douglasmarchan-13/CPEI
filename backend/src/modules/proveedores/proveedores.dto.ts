@@ -14,7 +14,7 @@ import {
   ValidateNested,
 } from 'class-validator'
 import { clabeValida } from '../../common/clabe'
-import { TIPOS_COMPRA, TIPOS_CUENTA_MANUAL, type TipoCompra } from '../../common/dominio'
+import { METODOS_PAGO_PROVEEDOR, TIPOS_COMPRA, TIPOS_CUENTA_MANUAL, type MetodoPagoProveedor, type TipoCompra } from '../../common/dominio'
 
 const soloDigitos = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.replace(/\D/g, '') : value)
 const mayusculasSinEspacios = ({ value }: { value: unknown }) =>
@@ -169,10 +169,55 @@ export class ActualizarCuentaDto {
   @IsISO8601()
   vence?: string
 
+  /** Fecha de compra */
+  @IsOptional()
+  @IsISO8601()
+  compra?: string
+
   @IsOptional()
   @IsString()
   @MaxLength(500)
   notas?: string
+
+  /** Otro proveedor ya dado de alta (nombre exacto). No en cuentas generadas por una compra. */
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(150)
+  proveedor?: string
+
+  /** No en cuentas generadas por una compra */
+  @IsOptional()
+  @IsIn(TIPOS_CUENTA_MANUAL, { message: `El tipo debe ser uno de: ${TIPOS_CUENTA_MANUAL.join(', ')}` })
+  tipo?: Exclude<TipoCompra, 'Prendas'>
+}
+
+export class NuevoPagoDto {
+  /** Si no se manda, lo que falta por pagar. @example 5000 */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.01, { message: 'El pago debe ser mayor a $0' })
+  monto?: number
+
+  @IsIn(METODOS_PAGO_PROVEEDOR, { message: `El método debe ser uno de: ${METODOS_PAGO_PROVEEDOR.join(', ')}` })
+  metodo: MetodoPagoProveedor
+
+  /** Cuándo se pagó (ISO o AAAA-MM-DD; si no se manda, ahora). No puede ser futura. */
+  @IsOptional()
+  @IsISO8601()
+  fecha?: string
+
+  /** Número de operación, folio del cheque… @example SPEI 0048213 */
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MaxLength(80)
+  referencia?: string
+
+  /** Pago en efectivo que sale del dinero de la caja (se resta en el corte del turno). Solo con fecha de hoy. */
+  @IsOptional()
+  @IsBoolean()
+  deCaja?: boolean
 }
 
 export class MarcarCuentaDto {

@@ -1,4 +1,4 @@
-import { Type } from 'class-transformer'
+import { Transform, Type } from 'class-transformer'
 import {
   IsBoolean,
   IsEmail,
@@ -11,6 +11,7 @@ import {
   MinLength,
   ValidateNested,
 } from 'class-validator'
+import { CampoRfc, TextoTienda } from '../../common/tienda'
 
 /** correo = se le manda una invitación y él elige nombre y contraseña; clave = el super admin le da una contraseña temporal */
 export const MODOS_ALTA = ['correo', 'clave'] as const
@@ -46,19 +47,13 @@ export class CrearEmpresaDto {
   @MaxLength(120)
   nombre: string
 
-  @IsOptional()
-  @IsString()
-  @MaxLength(200)
+  @TextoTienda(200)
   direccion?: string
 
-  @IsOptional()
-  @IsString()
-  @MaxLength(40)
+  @TextoTienda(40)
   telefono?: string
 
-  @IsOptional()
-  @IsString()
-  @MaxLength(40)
+  @CampoRfc()
   rfc?: string
 
   /** @example America/Mexico_City */
@@ -78,24 +73,19 @@ export class CrearEmpresaDto {
 
 export class ActualizarEmpresaAdminDto {
   @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
-  @MinLength(1)
+  @MinLength(1, { message: 'Escribe el nombre de la tienda' })
   @MaxLength(120)
   nombre?: string
 
-  @IsOptional()
-  @IsString()
-  @MaxLength(200)
+  @TextoTienda(200)
   direccion?: string
 
-  @IsOptional()
-  @IsString()
-  @MaxLength(40)
+  @TextoTienda(40)
   telefono?: string
 
-  @IsOptional()
-  @IsString()
-  @MaxLength(40)
+  @CampoRfc()
   rfc?: string
 
   @IsOptional()

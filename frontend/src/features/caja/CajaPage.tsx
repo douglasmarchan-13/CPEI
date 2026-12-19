@@ -3,7 +3,14 @@ import { useCallback, useEffect, useState } from 'react'
 import { Hoja } from '../../components/Hoja'
 import { TarjetaStat, Vacio } from '../../components/ui'
 import { TIENDA } from '../../domain/catalogo'
-import { textoPeriodo, type CorteDetalle, type CorteListado, type PorMetodo, type TurnoAbierto } from '../../domain/caja'
+import {
+  efectivoDelSistema,
+  textoPeriodo,
+  type CorteDetalle,
+  type CorteListado,
+  type PorMetodo,
+  type TurnoAbierto,
+} from '../../domain/caja'
 import { api, seg, textoError } from '../../services/api'
 import { useDatos } from '../../store/contextos'
 import { fCorta, fFecha, fHora, mxn, mxn2, plural } from '../../utils/formato'
@@ -89,11 +96,15 @@ export function CajaPage() {
             icono={Banknote}
             titulo="Efectivo"
             valor={mxn(r.cobros.efectivo)}
-            nota={
-              r.devoluciones?.efectivo
-                ? `+ fondo ${mxn(turno.fondoInicial)} − devuelto ${mxn(r.devoluciones.efectivo)} = ${mxn(r.cobros.efectivo + turno.fondoInicial - r.devoluciones.efectivo)}`
-                : `+ fondo ${mxn(turno.fondoInicial)} = ${mxn(r.cobros.efectivo + turno.fondoInicial)}`
-            }
+            nota={[
+              `+ fondo ${mxn(turno.fondoInicial)}`,
+              r.devoluciones?.efectivo ? `− devuelto ${mxn(r.devoluciones.efectivo)}` : '',
+              r.pagosProveedor?.total ? `− proveedores ${mxn(r.pagosProveedor.total)}` : '',
+              r.reintegros?.total ? `+ reintegros ${mxn(r.reintegros.total)}` : '',
+              `= ${mxn(efectivoDelSistema(r, turno.fondoInicial))}`,
+            ]
+              .filter(Boolean)
+              .join(' ')}
           />
           <TarjetaStat icono={Smartphone} titulo="Transferencias" valor={mxn(r.cobros.transferencia)} nota="según el sistema" />
           <TarjetaStat icono={CreditCard} titulo="Tarjeta" valor={mxn(r.cobros.tarjeta)} nota="según el sistema" />
@@ -254,6 +265,12 @@ function HojaCorte({ corte: c }: { corte: CorteDetalle }) {
         <Linea etiqueta="Cobrado en efectivo" valor={mxn2(c.resumen.cobros.efectivo)} />
         {!!c.resumen.devoluciones?.efectivo && (
           <Linea etiqueta="Devuelto a clientes (abonos anulados)" valor={`−${mxn2(c.resumen.devoluciones.efectivo)}`} />
+        )}
+        {!!c.resumen.pagosProveedor?.total && (
+          <Linea etiqueta="Pagos a proveedores con efectivo de la caja" valor={`−${mxn2(c.resumen.pagosProveedor.total)}`} />
+        )}
+        {!!c.resumen.reintegros?.total && (
+          <Linea etiqueta="Reintegros (pagos a proveedores anulados)" valor={`+${mxn2(c.resumen.reintegros.total)}`} />
         )}
         {c.salidas.map((s, i) => (
           <Linea key={i} etiqueta={`Salida: ${s.concepto}`} valor={`−${mxn2(s.monto)}`} />

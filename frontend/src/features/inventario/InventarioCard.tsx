@@ -1,7 +1,7 @@
 import { History, Package, PackagePlus, Scissors, SlidersHorizontal } from 'lucide-react'
 import { BadgeEscuela, IconoPrenda } from '../../components/ui'
-import { POCAS_PIEZAS, TALLAS, escuelaDe, precioDe } from '../../domain/catalogo'
-import { apartadas, enTallerPara, piezasTotales } from '../../domain/inventario'
+import { TALLAS, escuelaDe, minimoDe, precioDe } from '../../domain/catalogo'
+import { apartadas, enTallerPara, piezasTotales, tallasPorResurtir } from '../../domain/inventario'
 import type { ItemInventario, Talla } from '../../domain/tipos'
 import { useDatos } from '../../store/contextos'
 import { mxn } from '../../utils/formato'
@@ -17,7 +17,7 @@ export function InventarioCard({
   onAbrir(modo: ModoInventario | 'compra'): void
 }) {
   const { datos } = useDatos()
-  const tallas = soloPocas ? TALLAS.filter((t) => it.stock[t] <= POCAS_PIEZAS) : TALLAS
+  const tallas = soloPocas ? tallasPorResurtir(datos, it) : TALLAS
   const conApartadas = TALLAS.map((t) => [t, apartadas(datos, it.escuela, it.prenda, t)] as const).filter(([, n]) => n > 0)
   const conTaller = TALLAS.map((t) => [t, enTallerPara(datos, it.escuela, it.prenda, t)] as const).filter(([, n]) => n > 0)
   const lista = (arr: readonly (readonly [Talla, number])[]) => arr.map(([t, n]) => `T${t} ×${n}`).join(', ')
@@ -35,6 +35,9 @@ export function InventarioCard({
             <span className="text-sm font-semibold text-slate-500">
               {mxn(precioDe(it, TALLAS[0]))} – {mxn(precioDe(it, TALLAS[TALLAS.length - 1]))}
             </span>
+            <span className="text-xs text-slate-400" title="Se avisa cuando una talla tiene estas piezas libres o menos">
+              · mín. {minimoDe(it)}
+            </span>
           </div>
         </div>
         <div className="shrink-0 text-right">
@@ -45,7 +48,7 @@ export function InventarioCard({
 
       <div className="mt-3 grid grid-cols-3 gap-2">
         {tallas.map((t) => (
-          <CuadroTalla key={t} item={it} talla={t} />
+          <CuadroTalla key={t} item={it} talla={t} apartadas={apartadas(datos, it.escuela, it.prenda, t)} />
         ))}
       </div>
 
@@ -101,10 +104,12 @@ export function InventarioCard({
   )
 }
 
-function CuadroTalla({ item, talla }: { item: ItemInventario; talla: Talla }) {
+function CuadroTalla({ item, talla, apartadas }: { item: ItemInventario; talla: Talla; apartadas: number }) {
   const n = item.stock[talla]
-  const cero = n === 0
-  const pocas = n <= POCAS_PIEZAS
+  // El aviso va con las piezas libres: lo apartado para pedidos ya no se puede vender
+  const libres = Math.max(0, n - apartadas)
+  const cero = libres === 0
+  const pocas = libres <= minimoDe(item)
   const caja = cero ? 'border-red-300 bg-red-50' : pocas ? 'border-orange-300 bg-orange-50' : 'border-slate-200 bg-slate-50'
   const color = cero ? 'text-red-600' : pocas ? 'text-orange-600' : 'text-slate-900'
   const etiqueta = cero ? 'text-red-600' : pocas ? 'text-orange-600' : 'text-slate-400'
@@ -115,7 +120,7 @@ function CuadroTalla({ item, talla }: { item: ItemInventario; talla: Talla }) {
       <p className="text-[11px] font-bold text-navy-600">{mxn(precioDe(item, talla))}</p>
       <p className={`text-3xl leading-tight font-extrabold ${color}`}>{n}</p>
       <p className={`text-[10px] leading-4 font-extrabold tracking-wide uppercase ${etiqueta}`}>
-        {cero ? 'Agotado' : pocas ? 'Pocas piezas' : 'piezas'}
+        {n === 0 ? 'Agotado' : cero ? 'Todo apartado' : pocas ? (apartadas ? `${libres} libres` : 'Pocas piezas') : 'piezas'}
       </p>
     </div>
   )

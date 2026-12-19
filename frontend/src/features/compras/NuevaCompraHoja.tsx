@@ -2,7 +2,7 @@ import { Banknote, CalendarClock, PackagePlus, Plus, Trash2 } from 'lucide-react
 import { useState } from 'react'
 import { Hoja } from '../../components/Hoja'
 import { BadgeEscuela, Campo, IconoPrenda, Segmentado, claseInput } from '../../components/ui'
-import { TALLAS, escuelaDe } from '../../domain/catalogo'
+import { TALLAS, escuelaDe, seOfrece } from '../../domain/catalogo'
 import type { LineaCompra } from '../../domain/operaciones'
 import { nombresDeProveedores } from '../../domain/proveedores'
 import type { Compra, FormaPagoCompra, ItemInventario, Talla } from '../../domain/tipos'
@@ -29,9 +29,17 @@ const decimal = (s: string) => {
   const n = Number.parseFloat(s)
   return Number.isFinite(n) && n > 0 ? r2(n) : 0
 }
-const nuevoBloque = (item: ItemInventario): Bloque => ({
+const nuevoBloque = (item: ItemInventario, piezas: Partial<Record<Talla, number>> = {}): Bloque => ({
   itemId: item.id,
-  cantidades: { 4: '', 6: '', 8: '', 10: '', 12: '', 14: '' },
+  cantidades: {
+    4: '',
+    6: '',
+    8: '',
+    10: '',
+    12: '',
+    14: '',
+    ...Object.fromEntries(Object.entries(piezas).map(([t, n]) => [t, String(n)])),
+  },
   costo: item.costo ? String(item.costo) : '',
 })
 const piezasDe = (b: Bloque) => TALLAS.reduce((s, t) => s + entero(b.cantidades[t]), 0)
@@ -39,23 +47,36 @@ const piezasDe = (b: Bloque) => TALLAS.reduce((s, t) => s + entero(b.cantidades[
 export function NuevaCompraHoja({
   abierta,
   itemInicial,
+  piezasIniciales,
   onCerrar,
   onCreada,
 }: {
   abierta: boolean
   /** Prenda que se agrega de inicio (al venir desde Inventario) */
   itemInicial?: string | null
+  /** Piezas por talla ya escritas (las sugeridas de la lista para resurtir) */
+  piezasIniciales?: Partial<Record<Talla, number>>
   onCerrar(): void
   onCreada?(id: string): void
 }) {
   return (
     <Hoja abierta={abierta} onCerrar={onCerrar} titulo="Nueva compra de mercancía" ancho="lg" subtitulo={<SubtituloEscuela />}>
-      {abierta && <Formulario itemInicial={itemInicial} onCerrar={onCerrar} onCreada={onCreada} />}
+      {abierta && <Formulario itemInicial={itemInicial} piezasIniciales={piezasIniciales} onCerrar={onCerrar} onCreada={onCreada} />}
     </Hoja>
   )
 }
 
-function Formulario({ itemInicial, onCerrar, onCreada }: { itemInicial?: string | null; onCerrar(): void; onCreada?(id: string): void }) {
+function Formulario({
+  itemInicial,
+  piezasIniciales,
+  onCerrar,
+  onCreada,
+}: {
+  itemInicial?: string | null
+  piezasIniciales?: Partial<Record<Talla, number>>
+  onCerrar(): void
+  onCreada?(id: string): void
+}) {
   const { datos, ejecutar } = useDatos()
   const { enviando, enviar } = useEnvio()
   const { avisar } = useAviso()
@@ -70,14 +91,14 @@ function Formulario({ itemInicial, onCerrar, onCreada }: { itemInicial?: string 
   const [pago, setPago] = useState<FormaPagoCompra>('credito')
   const [vence, setVence] = useState(() => aInputFecha(new Date(Date.now() + 15 * DIA_MS)))
   const [notas, setNotas] = useState('')
-  const [bloques, setBloques] = useState<Bloque[]>(() => (inicial ? [nuevoBloque(inicial)] : []))
+  const [bloques, setBloques] = useState<Bloque[]>(() => (inicial ? [nuevoBloque(inicial, piezasIniciales)] : []))
   // Se compra para la escuela activa (datos.inventario ya es solo de esa escuela)
   const { escuela } = useEscuela()
   const [error, setError] = useState('')
 
   const esNuevo = proveedor === NUEVO
   const item = (id: string) => datos.inventario.find((x) => x.id === id)
-  const disponibles = datos.inventario.filter((i) => i.escuela === escuela && !bloques.some((b) => b.itemId === i.id))
+  const disponibles = datos.inventario.filter((i) => i.escuela === escuela && seOfrece(i) && !bloques.some((b) => b.itemId === i.id))
 
   const piezas = bloques.reduce((s, b) => s + piezasDe(b), 0)
   const total = r2(bloques.reduce((s, b) => s + piezasDe(b) * decimal(b.costo), 0))
@@ -294,7 +315,7 @@ function Formulario({ itemInicial, onCerrar, onCreada }: { itemInicial?: string 
               </div>
             ) : (
               <p className="text-sm text-slate-500">
-                {datos.inventario.some((i) => i.escuela === escuela)
+                {datos.inventario.some((i) => i.escuela === escuela && seOfrece(i))
                   ? 'Ya agregaste todas las prendas de esta escuela.'
                   : 'Esta escuela todavía no tiene artículos. El gerente los da de alta en Catálogo.'}
               </p>

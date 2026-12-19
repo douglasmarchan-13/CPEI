@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common'
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common'
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger'
 import { Roles, SesionActual, type Sesion } from '../../common/sesion'
 import {
@@ -8,7 +8,9 @@ import {
   FiltroCuentasDto,
   MarcarCuentaDto,
   NuevaCuentaDto,
+  NuevoPagoDto,
 } from './proveedores.dto'
+import { MotivoDto } from '../pedidos/pedidos.dto'
 import { ProveedoresService } from './proveedores.service'
 
 @ApiTags('Proveedores')
@@ -61,12 +63,26 @@ export class CuentasController {
     return this.proveedores.crearCuenta(s, dto)
   }
 
+  /** Corrige la cuenta. El monto, si ya tiene pagos, solo el gerente (y nunca abajo de lo pagado). */
   @Patch(':folio')
   actualizar(@SesionActual() s: Sesion, @Param('folio') folio: string, @Body() dto: ActualizarCuentaDto) {
     return this.proveedores.actualizarCuenta(s, folio, dto)
   }
 
-  /** Marca como pagada (o la regresa a pendiente) */
+  /** Registra un pago total o parcial (sin monto = lo que falta) */
+  @Post(':folio/pagos')
+  pagar(@SesionActual() s: Sesion, @Param('folio') folio: string, @Body() dto: NuevoPagoDto) {
+    return this.proveedores.registrarPago(s, folio, dto)
+  }
+
+  /** Anula un pago equivocado con su motivo. Vendedor: solo los que registró hoy. */
+  @Post(':folio/pagos/:id/anular')
+  @HttpCode(200)
+  anularPago(@SesionActual() s: Sesion, @Param('folio') folio: string, @Param('id', ParseUUIDPipe) id: string, @Body() dto: MotivoDto) {
+    return this.proveedores.anularPago(s, folio, id, dto.motivo)
+  }
+
+  /** Forma anterior: pagado = true paga lo que falta; false anula sus pagos */
   @Patch(':folio/pago')
   marcar(@SesionActual() s: Sesion, @Param('folio') folio: string, @Body() dto: MarcarCuentaDto) {
     return this.proveedores.marcar(s, folio, dto)
