@@ -46,6 +46,7 @@ const CAMPOS: Record<string, string> = {
   activa: 'Activa',
   minimo: 'Mínimo por talla',
   minimoExistencias: 'Aviso de poco inventario',
+  whatsappGerente: 'WhatsApp del gerente',
   nombre: 'Nombre',
   corto: 'Nombre corto',
   direccion: 'Dirección',

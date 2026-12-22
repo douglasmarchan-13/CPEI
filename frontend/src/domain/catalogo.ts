@@ -10,9 +10,11 @@ export const TIENDA = {
   direccion: 'Av. Hidalgo 214, Col. Centro',
   telefono: '442 215 3080',
   rfc: 'MAVD850312AB4',
+  /** WhatsApp (10 dígitos) al que se manda el corte de caja; vacío = elegir contacto */
+  whatsappGerente: '',
 }
 
-type DatosTienda = typeof TIENDA
+type DatosTienda = Pick<typeof TIENDA, 'nombre' | 'direccion' | 'telefono' | 'rfc'>
 
 /** "RFC: MAVD850312AB4" para el ticket (vacío si no hay). Acepta el RFC guardado con o sin "RFC:". */
 export const rfcTienda = (rfc = TIENDA.rfc) => {
@@ -107,7 +109,7 @@ export const minimoDe = (it: Pick<ItemInventario, 'minimo'>) => it.minimo ?? AVI
 /* ---------- Catálogo de la empresa (viene de GET /api/datos) ---------- */
 
 export interface CatalogoEmpresa {
-  tienda: { nombre: string; direccion: string; telefono: string; rfc: string; minimoExistencias?: number }
+  tienda: { nombre: string; direccion: string; telefono: string; rfc: string; minimoExistencias?: number; whatsappGerente?: string }
   escuelas: (Escuela & { activa?: boolean; pedidosConSaldo?: number; porResurtir?: number })[]
   prendas: { id: string; nombre: string; aumentoPorTalla: number; activa?: boolean }[]
   /** Catálogo de proveedores con contacto y datos de pago */
@@ -143,6 +145,7 @@ export function aplicarCatalogo(c: CatalogoEmpresa) {
     direccion: c.tienda.direccion,
     telefono: c.tienda.telefono,
     rfc: c.tienda.rfc,
+    whatsappGerente: c.tienda.whatsappGerente ?? '',
   })
   const soloEscuela = ({ id, nombre, corto, chip, punto }: Escuela) => ({ id, nombre, corto, chip, punto })
   TODAS_LAS_ESCUELAS.splice(0, TODAS_LAS_ESCUELAS.length, ...c.escuelas.map(soloEscuela))

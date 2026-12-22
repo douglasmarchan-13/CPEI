@@ -78,6 +78,8 @@ create table empresas (
   zona_horaria    text not null default 'America/Mexico_City',
   -- Aviso de poco inventario: piezas libres (existencia - apartadas) con las que se avisa
   minimo_existencias integer not null default 3 constraint empresas_minimo_existencias_check check (minimo_existencias between 0 and 999),
+  -- WhatsApp (10 dígitos) al que se manda el corte de caja; vacío = elegir contacto
+  whatsapp_gerente text not null default '' constraint empresas_whatsapp_gerente_check check (whatsapp_gerente ~ '^([0-9]{10})?$'),
   activa          boolean not null default true,
   creado_en       timestamptz not null default now(),
   actualizado_en  timestamptz not null default now()

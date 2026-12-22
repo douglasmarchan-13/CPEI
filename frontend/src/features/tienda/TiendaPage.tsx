@@ -4,6 +4,7 @@ import type { EmpresaSesion } from '../../auth/sesion'
 import { Campo, claseInput } from '../../components/ui'
 import { POCAS_PIEZAS, contactoTienda, pieWhatsApp } from '../../domain/catalogo'
 import { api, textoError } from '../../services/api'
+import { fTel, soloDigitos } from '../../utils/formato'
 import { useAviso, useDatos } from '../../store/contextos'
 import { useEnvio } from '../../store/useEnvio'
 
@@ -27,7 +28,7 @@ const ZONAS = [
 ]
 
 /** Todo como texto (así se edita); el mínimo se convierte a número al guardar */
-type Formulario = Omit<EmpresaSesion, 'id' | 'minimoExistencias'> & { minimo: string }
+type Formulario = Omit<EmpresaSesion, 'id' | 'minimoExistencias' | 'whatsappGerente'> & { minimo: string; whatsappGerente: string }
 
 const aFormulario = (e: EmpresaSesion): Formulario => ({
   nombre: e.nombre,
@@ -36,6 +37,7 @@ const aFormulario = (e: EmpresaSesion): Formulario => ({
   rfc: limpiarRfc(e.rfc),
   zonaHoraria: e.zonaHoraria,
   minimo: String(e.minimoExistencias ?? POCAS_PIEZAS),
+  whatsappGerente: fTel(e.whatsappGerente ?? ''),
 })
 
 /** Datos de la tienda que salen en el ticket y en WhatsApp. Solo el gerente. */
@@ -71,7 +73,9 @@ function FormTienda({ inicial, onGuardado }: { inicial: Formulario; onGuardado(f
 
   const rfc = limpiarRfc(f.rfc)
   const errorRfc = rfc && !RFC.test(rfc) ? 'Son 12 o 13 letras y números, por ejemplo MAVD850312AB4.' : null
-  const minimo = /^d{1,3}$/.test(f.minimo.trim()) ? Number(f.minimo.trim()) : null
+  const minimo = /^\d{1,3}$/.test(f.minimo.trim()) ? Number(f.minimo.trim()) : null
+  const whatsappGerente = soloDigitos(f.whatsappGerente)
+  const errorWhatsApp = whatsappGerente && whatsappGerente.length !== 10 ? 'El WhatsApp del gerente debe tener 10 dígitos.' : null
   const cambios = (Object.keys(f) as (keyof Formulario)[]).filter((k) => f[k].trim() !== inicial[k].trim())
   const zonas = ZONAS.some((z) => z.valor === inicial.zonaHoraria)
     ? ZONAS
@@ -86,7 +90,7 @@ function FormTienda({ inicial, onGuardado }: { inicial: Formulario; onGuardado(f
           ? `El RFC no es válido. ${errorRfc}`
           : minimo === null
             ? 'El aviso de poco inventario debe ser un número de piezas entre 0 y 999.'
-            : null
+            : errorWhatsApp
       setError(err)
       if (err) return
       try {
@@ -98,6 +102,7 @@ function FormTienda({ inicial, onGuardado }: { inicial: Formulario; onGuardado(f
             rfc,
             zonaHoraria: f.zonaHoraria,
             minimoExistencias: minimo,
+            whatsappGerente,
           }),
         )
         const guardado = aFormulario(nueva)
@@ -169,6 +174,21 @@ function FormTienda({ inicial, onGuardado }: { inicial: Formulario; onGuardado(f
             La zona horaria decide en qué día cae cada venta, cobro y corte de caja. Cámbiala solo si la tienda está en otra zona.
           </p>
         )}
+
+        <Campo etiqueta="WhatsApp del gerente">
+          <input
+            className={claseInput}
+            value={f.whatsappGerente}
+            onChange={cambiar('whatsappGerente')}
+            maxLength={14}
+            inputMode="tel"
+            placeholder="442 183 7265"
+            aria-invalid={!!errorWhatsApp}
+          />
+        </Campo>
+        <p className="-mt-2 text-xs text-slate-500">
+          {errorWhatsApp ?? 'Al cerrar caja, el corte se manda por WhatsApp a este número. Vacío = se elige el contacto al enviarlo.'}
+        </p>
 
         <Campo etiqueta="Aviso de poco inventario">
           <div className="flex items-center gap-3">

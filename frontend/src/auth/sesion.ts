@@ -30,6 +30,8 @@ export interface EmpresaSesion {
   zonaHoraria: string
   /** Aviso de poco inventario: piezas libres con las que se avisa */
   minimoExistencias?: number
+  /** WhatsApp (10 dígitos) al que se manda el corte de caja; vacío = elegir contacto */
+  whatsappGerente?: string
 }
 
 /** Lo que devuelven login, aceptar invitación y cambiar contraseña */

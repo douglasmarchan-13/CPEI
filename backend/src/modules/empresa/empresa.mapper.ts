@@ -9,6 +9,7 @@ export const mapEmpresa = (e: Empresa) => ({
   rfc: e.rfc,
   zonaHoraria: e.zonaHoraria,
   minimoExistencias: e.minimoExistencias,
+  whatsappGerente: e.whatsappGerente,
 })
 
 export const mapUsuario = (u: Usuario) => ({

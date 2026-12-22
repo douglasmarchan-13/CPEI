@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer'
-import { IsBoolean, IsEmail, IsIn, IsInt, IsOptional, IsString, IsTimeZone, Max, MaxLength, Min, MinLength } from 'class-validator'
+import { IsBoolean, IsEmail, IsIn, IsInt, IsOptional, IsString, IsTimeZone, Matches, Max, MaxLength, Min, MinLength } from 'class-validator'
 import { ROLES_EMPRESA, type RolEmpresa } from '../../common/dominio'
 import { CampoRfc, TextoTienda } from '../../common/tienda'
 
@@ -31,6 +31,13 @@ export class ActualizarEmpresaDto {
   @Min(0)
   @Max(999)
   minimoExistencias?: number
+
+  /** WhatsApp del gerente (10 dígitos, o vacío): ahí se manda el corte de caja. @example 4421837265 */
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.replace(/\D/g, '') : value))
+  @IsString()
+  @Matches(/^(\d{10})?$/, { message: 'El WhatsApp del gerente debe tener 10 dígitos' })
+  whatsappGerente?: string
 }
 
 export class CrearUsuarioDto {

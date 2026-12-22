@@ -25,6 +25,10 @@ export class Empresa {
   @Column('integer', { name: 'minimo_existencias' })
   minimoExistencias: number
 
+  /** WhatsApp (10 dígitos) al que se manda el corte de caja; vacío = elegir contacto */
+  @Column('text', { name: 'whatsapp_gerente', default: '' })
+  whatsappGerente: string
+
   @Column('boolean')
   activa: boolean
 

@@ -1,7 +1,8 @@
 import { Banknote, ChevronRight, Clock3, CreditCard, History, Lock, Printer, RefreshCw, Smartphone, Wallet } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Hoja } from '../../components/Hoja'
-import { TarjetaStat, Vacio } from '../../components/ui'
+import { IconoWhatsApp, TarjetaStat, Vacio } from '../../components/ui'
+import { enlaceWhatsApp, mensajeCorte } from '../../domain/whatsapp'
 import { TIENDA } from '../../domain/catalogo'
 import {
   efectivoDelSistema,
@@ -13,7 +14,7 @@ import {
 } from '../../domain/caja'
 import { api, seg, textoError } from '../../services/api'
 import { useDatos } from '../../store/contextos'
-import { fCorta, fFecha, fHora, mxn, mxn2, plural } from '../../utils/formato'
+import { fCorta, fFecha, fHora, fTel, mxn, mxn2, plural } from '../../utils/formato'
 import { CerrarCajaHoja } from './CerrarCajaHoja'
 import { DetalleTurno, Diferencia } from './DetalleTurno'
 
@@ -200,6 +201,7 @@ function DetalleCorteHoja({ folio, onCerrar }: { folio: string | null; onCerrar(
       {c && (
         <div className="space-y-4">
           <HojaCorte corte={c} />
+          <EnviarCorte corte={c} />
           <button
             type="button"
             onClick={() => window.print()}
@@ -211,6 +213,37 @@ function DetalleCorteHoja({ folio, onCerrar }: { folio: string | null; onCerrar(
         </div>
       )}
     </Hoja>
+  )
+}
+
+/** Manda el corte por WhatsApp: al gerente (Mi tienda) o, si no hay número, al contacto que se elija */
+function EnviarCorte({ corte }: { corte: CorteDetalle }) {
+  const mensaje = mensajeCorte(corte)
+  const tel = TIENDA.whatsappGerente
+  return (
+    <div className="space-y-2">
+      <a
+        href={enlaceWhatsApp(mensaje, tel || undefined)}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-whatsapp text-lg font-bold text-white shadow-sm hover:bg-whatsapp-dark"
+      >
+        <IconoWhatsApp className="size-6" />
+        {tel ? `Enviar al gerente (${fTel(tel)})` : 'Enviar por WhatsApp'}
+      </a>
+      {tel ? (
+        <a
+          href={enlaceWhatsApp(mensaje)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="block text-center text-sm font-semibold text-whatsapp-dark hover:underline"
+        >
+          Elegir otro contacto
+        </a>
+      ) : (
+        <p className="text-center text-xs text-slate-500">Para mandarlo directo al gerente, pon su WhatsApp en Mi tienda.</p>
+      )}
+    </div>
   )
 }
 

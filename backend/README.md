@@ -32,6 +32,22 @@ Usuarios de prueba (cámbiales la contraseña fuera de pruebas):
 | `gerente@cpei.test` | `Cpei2026!` | gerente |
 | `vendedor@cpei.test` | `Cpei2026!` | vendedor |
 
+### Empresa demo para presentaciones
+
+[`database/demo.sql`](database/demo.sql) carga **Uniformes Escolares Colibrí**: tres
+meses de operación sana (49 pedidos con abonos, entregas y taller, compras, cuentas
+por pagar, cortes de caja por turno y bitácora), con fechas relativas a hoy y un
+turno abierto. Repite las reglas de la API en orden cronológico y revisa al final
+que existencias, saldos y cortes cuadren; si algo no cuadra, no guarda nada.
+Se puede volver a ejecutar (reinicia solo la empresa demo). Contraseña de todos: `Demo2026!`
+
+| Correo | Rol |
+| --- | --- |
+| `admin@cpei-demo.test` | super admin |
+| `laura.mendez@uniformescolibri.test` | gerente |
+| `carlos.ruiz@uniformescolibri.test` | vendedor (matutino) |
+| `daniela.soto@uniformescolibri.test` | vendedor (vespertino) |
+
 `schema.sql` también crea un super admin para producción
 (`superadmin@cpei.local` / `Temporal-CambiaMe-2026`, que debe cambiarla al entrar).
 **Cambia ese correo y esa contraseña en el script antes de ejecutarlo.**
@@ -59,6 +75,7 @@ despliegue de la API que la usa. Ninguna borra datos y todas se pueden repetir:
 | `007_pagos_proveedor.sql` | Pagos parciales a proveedores (las cuentas ya pagadas reciben un pago por el total) |
 | `008_minimos_inventario.sql` | Mínimo de piezas libres para el aviso "por resurtir": uno de la tienda (3 por omisión) y, opcional, uno por artículo |
 | `009_bitacora.sql` | Bitácora de auditoría: quién cambió qué y cuándo (solo se agrega; sin contraseñas) |
+| `010_whatsapp_gerente.sql` | WhatsApp del gerente en los datos de la tienda: ahí se manda el corte de caja |
 
 **Seguridad en Supabase:** el esquema activa RLS en todas las tablas sin
 políticas y les quita los permisos a `anon` y `authenticated`. Así nadie puede
